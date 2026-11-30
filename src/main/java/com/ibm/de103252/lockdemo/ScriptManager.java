@@ -29,7 +29,7 @@ public class ScriptManager {
      */
     public String loadScript(File file) throws IOException {
         if (file == null || !file.exists()) {
-            throw new IOException("File does not exist: " + file);
+            throw new IOException(String.format("File does not exist: %s", file));
         }
         
         Path path = file.toPath();

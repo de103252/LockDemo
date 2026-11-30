@@ -153,7 +153,7 @@ public class Executor {
 	}
 
 	private void appendToResult(SQLException e) {
-		appendToResult("!!! Exception occurred: " + e);
+		appendToResult(String.format("!!! Exception occurred: %s", e));
 	}
 
 	private void appendToResult(String row) {
@@ -347,7 +347,7 @@ public class Executor {
 			}
 			getConnection().commit();
 		} catch (SQLException e) {
-			return "Unexpected error: " + e;
+			return String.format("Unexpected error: %s", e);
 		}
 		return result;
 	}
@@ -560,7 +560,7 @@ public class Executor {
 			try {
 				resultSet.close();
 			} catch (SQLException e) {
-				System.err.println("Error closing result set: " + e.getMessage());
+				System.err.println(String.format("Error closing result set: %s", e.getMessage()));
 			}
 		}
 
@@ -569,7 +569,7 @@ public class Executor {
 			try {
 				stmt.close();
 			} catch (SQLException e) {
-				System.err.println("Error closing statement: " + e.getMessage());
+				System.err.println(String.format("Error closing statement: %s", e.getMessage()));
 			}
 		}
 	}
@@ -582,7 +582,7 @@ public class Executor {
 	}
 
 	private void sqlException(SQLException e) {
-		appendToResult(e.toString() + "\n");
+		appendToResult(String.format("%s\n", e));
 	}
 
 	public void update() {

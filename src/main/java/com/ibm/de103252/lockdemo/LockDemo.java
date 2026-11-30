@@ -55,6 +55,7 @@ public class LockDemo {
 	private static final Logger LOGGER;
 
 	private static final int LOCK_UPDATE_INTERVAL_MS = 250;
+	private static final String PREF_LOOK_AND_FEEL = "lookAndFeel";
 
 	private JFrame frmDatabaseLockDemo;
 	private SqlPanel leftSqlPanel;
@@ -63,14 +64,13 @@ public class LockDemo {
 	private JdbcRowSet lockRowSet;
 	private volatile boolean running = true;
 
-    static {
-        String path = LockDemo.class.getClassLoader()
-                                    .getResource("logging.properties")
-                                    .getFile();
-        System.setProperty("java.util.logging.config.file", path);
-    	System.out.println("Initializing logger: " + path);
-        LOGGER = Logger.getLogger(LockDemo.class.getName());
-    }
+	static {
+		String path = LockDemo.class.getClassLoader()
+				.getResource("logging.properties")
+				.getFile();
+		System.setProperty("java.util.logging.config.file", path);
+		LOGGER = Logger.getLogger(LockDemo.class.getName());
+	}
 
 	/**
 	 * Launch the application.
@@ -86,32 +86,23 @@ public class LockDemo {
 			window.shutdown();
 		}));
 
-		EventQueue.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				try {
-					window.frmDatabaseLockDemo.setVisible(true);
-				} catch (Exception e) {
-					e.printStackTrace();
-				}
+		EventQueue.invokeLater(() -> {
+			try {
+				window.frmDatabaseLockDemo.setVisible(true);
+			} catch (Exception e) {
+				LOGGER.log(Level.SEVERE, "Problem setting window visibility", e);
 			}
 		});
 		try {
 			window.initLockDisplay();
 		} catch (SQLException e) {
 			LOGGER.log(Level.SEVERE, "Failed to initialize lock display", e);
-			e.printStackTrace();
 		}
 		prefs.flush();
 	}
 
-	private static void startEmbeddedDerby() throws Exception {
-		Class.forName("org.apache.derby.jdbc.EmbeddedDriver");
-		Class.forName("org.apache.derby.jdbc.ClientDriver");
-	}
-
 	private void initLockDisplay() throws SQLException {
-		new Thread(() -> updateLockInfo()).start();
+		new Thread(this::updateLockInfo).start();
 	}
 
 	private void updateLockInfo() {
@@ -121,9 +112,7 @@ public class LockDemo {
 					lockRowSet.execute();
 					// Analyze locks for conflict highlighting after each update
 					if (lockDisplay != null) {
-						SwingUtilities.invokeLater(() -> {
-							lockDisplay.repaint();
-						});
+						SwingUtilities.invokeLater(() -> lockDisplay.repaint());
 					}
 				} catch (SQLException e) {
 					LOGGER.log(Level.SEVERE, "Error updating lock info", e);
@@ -181,8 +170,7 @@ public class LockDemo {
 			URL image = getClass().getResource("/lock.png");
 			frmDatabaseLockDemo.setIconImage(Toolkit.getDefaultToolkit().getImage(image));
 		} catch (Exception e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			LOGGER.log(Level.SEVERE, "Error initializing GUI", e);
 		}
 		frmDatabaseLockDemo.setTitle("Database lock demo");
 		frmDatabaseLockDemo.setBounds(100, 100, 915, 572);
@@ -239,7 +227,7 @@ public class LockDemo {
 				lockDisplay.repaint();
 			}
 		});
-		
+
 		// Prevent vertical resizing beyond content size
 		scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
 		scrollPane.setMinimumSize(new java.awt.Dimension(0, 100));
@@ -255,15 +243,17 @@ public class LockDemo {
 		lockDisplay.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
 		lockDisplay.setFillsViewportHeight(true);
 		lockDisplay.setFocusable(false);
-		
+
 		// Prevent table from growing beyond its preferred size
 		lockDisplay.addPropertyChangeListener("model", evt -> {
 			// Update preferred size based on content
 			int rowHeight = lockDisplay.getRowHeight();
 			int rowCount = lockDisplay.getRowCount();
-			int headerHeight = lockDisplay.getTableHeader() != null ? lockDisplay.getTableHeader().getPreferredSize().height : 0;
+			int headerHeight = lockDisplay.getTableHeader() != null
+					? lockDisplay.getTableHeader().getPreferredSize().height
+					: 0;
 			int preferredHeight = (rowCount * rowHeight) + headerHeight;
-			
+
 			// Set maximum height to prevent excessive vertical growth
 			int maxHeight = Math.min(preferredHeight, 400);
 			scrollPane.setPreferredSize(new java.awt.Dimension(scrollPane.getPreferredSize().width, maxHeight));
@@ -272,6 +262,7 @@ public class LockDemo {
 
 		// Set up lock highlighting
 		lockDisplay.setDefaultRenderer(Object.class, new LockStateRenderer());
+		lockDisplay.setToolTipText(createLockTooltip());
 
 		scrollPane.setViewportView(lockDisplay);
 		lockPanel.add(scrollPane, BorderLayout.CENTER);
@@ -289,7 +280,10 @@ public class LockDemo {
 				try {
 					if (connected) {
 						lockRowSet = RowSetProvider.newFactory().createJdbcRowSet();
-						lockRowSet.setUrl(leftSqlPanel.getUrlComboBox().getSelectedItem().toString());
+						Object selectedItem = leftSqlPanel.getUrlComboBox().getSelectedItem();
+						if (selectedItem != null) {
+							lockRowSet.setUrl(selectedItem.toString());
+						}
 						lockRowSet.setCommand(leftSqlPanel.getExecutor().getLockSQL());
 						lockRowSet.execute();
 						lockDisplay.setModel(new RowSetTableModel(lockRowSet));
@@ -298,11 +292,45 @@ public class LockDemo {
 						lockRowSet = null;
 					}
 				} catch (SQLException e) {
-					// TODO Auto-generated catch block
-					e.printStackTrace();
+					LOGGER.log(Level.SEVERE, "Error closing lock rowset", e);
 				}
 			}
 		});
+	}
+
+	/**
+	 * Build the HTML tool tip that explains the row colors of the lock display.
+	 * The colors are taken from {@link LockStateRenderer} so both stay in sync.
+	 */
+	private static String createLockTooltip() {
+		return """
+				<html>
+				<b>Current locks</b><br>
+				Row colors are evaluated in this order:
+				<table cellspacing="2">
+				%s%s%s%s%s%s%s</table>
+				</html>
+				""".formatted(
+				tooltipRow(LockStateRenderer.WAITING_COLOR, "Waiting",
+						"This lock request is blocked (state WAIT) until another transaction releases the resource."),
+				tooltipRow(LockStateRenderer.CONFLICT_COLOR, "Conflict",
+						"Lock held on a resource that another transaction is waiting for. This is the blocker."),
+				tooltipRow(LockStateRenderer.EXCLUSIVE_COLOR, "Exclusive (X)",
+						"Exclusive lock; no other transaction can read or write the resource."),
+				tooltipRow(LockStateRenderer.INTENT_EXCLUSIVE_COLOR, "Intent exclusive (IX)",
+						"Transaction intends to hold exclusive locks on finer-grained resources, e.g. rows."),
+				tooltipRow(LockStateRenderer.SHARED_COLOR, "Shared (S)",
+						"Shared lock; others can read but not modify the resource."),
+				tooltipRow(LockStateRenderer.INTENT_SHARED_COLOR, "Intent shared (IS)",
+						"Transaction intends to hold shared locks on finer-grained resources."),
+				tooltipRow(LockStateRenderer.UPDATE_COLOR, "Update (U)",
+						"Update lock; read lock that is about to be upgraded to exclusive."));
+	}
+
+	private static String tooltipRow(Color color, String name, String description) {
+		return """
+				<tr><td bgcolor="#%06x">&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>%s</b>: %s</td></tr>
+				""".formatted(color.getRGB() & 0xFFFFFF, name, description);
 	}
 
 	private JPanel createLegendPanel() {
@@ -320,47 +348,21 @@ public class LockDemo {
 
 	private void setLookAndFeel() {
 		Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
-		try {
-			FlatLightLaf.setup();
-			FlatLightLaf.installLafInfo();
-			FlatDarkLaf.installLafInfo();
-			FlatMacLightLaf.installLafInfo();
-			FlatDarculaLaf.installLafInfo();
-			if (false) UIManager.setLookAndFeel(new NimbusLookAndFeel());
-		} catch (UnsupportedLookAndFeelException e) {
-		}
-	}
-
-	/**
-	 * Apply a theme to the application.
-	 *
-	 * @param themeName The name of the theme: "Light", "Dark", or "IntelliJ"
-	 */
-	private void applyTheme(String themeName) {
-		try {
-			switch (themeName) {
-			case "Light":
-				break;
-			case "Dark":
-				break;
-			case "IntelliJ":
-			default:
-				break;
+		String savedLaf = prefs.get(PREF_LOOK_AND_FEEL, null);
+		FlatLightLaf.installLafInfo();
+		FlatDarkLaf.installLafInfo();
+		FlatMacLightLaf.installLafInfo();
+		FlatDarculaLaf.installLafInfo();
+		if (savedLaf != null) {
+			try {
+				UIManager.setLookAndFeel(savedLaf);
+				return;
+			} catch (ClassNotFoundException | InstantiationException | IllegalAccessException
+					| UnsupportedLookAndFeelException e) {
+				LOGGER.log(Level.INFO, String.format("Cannot restore look and feel %s", savedLaf), e);
 			}
-
-			// Update all components if frame exists
-			if (frmDatabaseLockDemo != null) {
-				SwingUtilities.updateComponentTreeUI(frmDatabaseLockDemo);
-				frmDatabaseLockDemo.pack();
-			}
-
-			// Save preference
-			Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
-			prefs.put("theme", themeName);
-			prefs.flush();
-		} catch (Exception ex) {
-			LOGGER.log(Level.INFO, "Failed to apply theme: " + themeName, ex);
 		}
+		FlatLightLaf.setup();
 	}
 
 	/**
@@ -448,30 +450,36 @@ public class LockDemo {
 		themeMenu.setMnemonic(KeyEvent.VK_T);
 
 		ButtonGroup themeGroup = new ButtonGroup();
-		for (LookAndFeelInfo laf: UIManager.getInstalledLookAndFeels()) {
-			JRadioButtonMenuItem lafItem = new JRadioButtonMenuItem(laf.getName());
-			lafItem.setAction(new AbstractAction(laf.getName()) {
-				@Override
-				public void actionPerformed(ActionEvent e) {
-					try {
-						UIManager.setLookAndFeel((LookAndFeel) Class.forName(laf.getClassName()).newInstance());
-						SwingUtilities.updateComponentTreeUI(frmDatabaseLockDemo);
-					} catch (IllegalAccessException | InstantiationException | ClassNotFoundException
-							| UnsupportedLookAndFeelException e1) {
-						// TODO Auto-generated catch block
-						e1.printStackTrace();
-					}
-				}
-			});
+		String currentLaf = UIManager.getLookAndFeel().getClass().getName();
+		for (LookAndFeelInfo laf : UIManager.getInstalledLookAndFeels()) {
+			JRadioButtonMenuItem lafItem = createLafItem(laf);
+			lafItem.setSelected(laf.getClassName().equals(currentLaf));
 			themeGroup.add(lafItem);
 			themeMenu.add(lafItem);
-			
+
 		}
 		menuBar.add(themeMenu);
-		
-		Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
 
 		frmDatabaseLockDemo.setJMenuBar(menuBar);
+	}
+
+	private JRadioButtonMenuItem createLafItem(LookAndFeelInfo laf) {
+		JRadioButtonMenuItem lafItem = new JRadioButtonMenuItem(laf.getName());
+		lafItem.setAction(new AbstractAction(laf.getName()) {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				try {
+					UIManager.setLookAndFeel((LookAndFeel) Class.forName(laf.getClassName()).newInstance());
+					SwingUtilities.updateComponentTreeUI(frmDatabaseLockDemo);
+					Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
+					prefs.put(PREF_LOOK_AND_FEEL, laf.getClassName());
+				} catch (IllegalAccessException | InstantiationException | ClassNotFoundException
+						| UnsupportedLookAndFeelException e1) {
+					LOGGER.log(Level.INFO, "Error switching look and feel", e);
+				}
+			}
+		});
+		return lafItem;
 	}
 
 	public static void resizeColumnWidth(JTable table) {
@@ -493,7 +501,7 @@ public class LockDemo {
 	 * Create a legend item showing a color and label.
 	 */
 	private JLabel createLegendItem(String text, Color color) {
-		JLabel label = new JLabel("  " + text + "  ");
+		JLabel label = new JLabel(String.format("  %s  ", text));
 		label.setOpaque(true);
 		label.setBackground(color);
 		label.setBorder(BorderFactory.createLineBorder(Color.GRAY, 1));

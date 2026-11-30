@@ -23,6 +23,7 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 	static final Color SHARED_COLOR = Color.GREEN;
 	static final Color INTENT_SHARED_COLOR = SHARED_COLOR.brighter();
 	static final Color UPDATE_COLOR = new Color(150, 150, 255);
+	static final Color HIGHLIGHT_FOREGROUND = Color.BLACK;
 
 	private int xidColumn = -1;
 	private int modeColumn = -1;
@@ -57,6 +58,7 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 		String status = getColumnValue(table, row, statusColumn).toUpperCase();
 
 		Color col;
+		boolean highlighted = true;
 		if (state.equals("WAIT")) {
 			col = WAITING_COLOR;
 		} else if (resourcesWithWaiters.contains(resource)) {
@@ -70,8 +72,14 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 			case "U" -> UPDATE_COLOR;
 			default -> table.getBackground();
 			};
+			highlighted = col != table.getBackground();
 		}
 		c.setBackground(col);
+		if (highlighted) {
+			// The highlight colors are light/saturated; dark themes use a light
+			// default foreground that is unreadable on them.
+			c.setForeground(HIGHLIGHT_FOREGROUND);
+		}
 		return c;
 	}
 
@@ -112,7 +120,7 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 
 		// Combine table and lock name for unique resource identifier
 		if (lockName != null && !lockName.trim().isEmpty()) {
-			return tableName + ":" + lockName;
+			return String.format("%s:%s", tableName, lockName);
 		}
 		return tableName;
 	}

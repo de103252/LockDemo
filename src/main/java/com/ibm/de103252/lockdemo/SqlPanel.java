@@ -207,7 +207,7 @@ public class SqlPanel extends JPanel {
 				editor.setFont(new Font(FONT_NAME, Font.PLAIN, FONT_SIZE));
 			}
 		} catch (Exception e) {
-			LOGGER.log(Level.WARNING, "Failed to apply editor theme " + name, e);
+			LOGGER.log(Level.WARNING, String.format("Failed to apply editor theme %s", name), e);
 		}
 	}
 
@@ -262,6 +262,7 @@ public class SqlPanel extends JPanel {
 		statusLabel = new JLabel("Disconnected");
 		statusLabel.setOpaque(true);
 		statusLabel.setBackground(COLOR_DISCONNECTED);
+		statusLabel.setToolTipText("Not connected to a database. Select a URL and click Connect.");
 		statusLabel.setHorizontalAlignment(SwingConstants.CENTER);
 	}
 
@@ -660,7 +661,7 @@ public class SqlPanel extends JPanel {
 					int index = Integer.parseInt(key.substring(PREF_URL_PREFIX.length()));
 					maxIndex = Math.max(maxIndex, index);
 				} catch (NumberFormatException e) {
-					LOGGER.log(Level.FINE, "Ignoring malformed preference key: " + key, e);
+					LOGGER.log(Level.FINE, String.format("Ignoring malformed preference key: %s", key), e);
 				}
 			}
 		}
@@ -841,8 +842,8 @@ public class SqlPanel extends JPanel {
 			sqlEditor.setText(content);
 			sqlEditor.setCaretPosition(0);
 		} catch (IOException e) {
-			showErrorDialog("Error loading script: " + e.getMessage());
-			LOGGER.log(Level.SEVERE, "Failed to load script file: " + file, e);
+			showErrorDialog(String.format("Error loading script: %s", e.getMessage()));
+			LOGGER.log(Level.SEVERE, String.format("Failed to load script file: %s", file), e);
 		}
 	}
 
@@ -863,9 +864,9 @@ public class SqlPanel extends JPanel {
 	private void saveCurrentScript() {
 		try {
 			scriptManager.save(sqlEditor.getText());
-			showInfoDialog("Script saved successfully: " + scriptManager.getCurrentFileName());
+			showInfoDialog(String.format("Script saved successfully: %s", scriptManager.getCurrentFileName()));
 		} catch (IOException e) {
-			showErrorDialog("Error saving script: " + e.getMessage());
+			showErrorDialog(String.format("Error saving script: %s", e.getMessage()));
 			LOGGER.log(Level.SEVERE, "Failed to save script", e);
 		}
 	}
@@ -903,10 +904,10 @@ public class SqlPanel extends JPanel {
 
 		try {
 			scriptManager.saveScript(file, sqlEditor.getText());
-			showInfoDialog("Script saved successfully: " + file.getName());
+			showInfoDialog(String.format("Script saved successfully: %s", file.getName()));
 		} catch (IOException e) {
-			showErrorDialog("Error saving script: " + e.getMessage());
-			LOGGER.log(Level.SEVERE, "Failed to save script to file: " + file, e);
+			showErrorDialog(String.format("Error saving script: %s", e.getMessage()));
+			LOGGER.log(Level.SEVERE, String.format("Failed to save script to file: %s", file), e);
 		}
 	}
 
@@ -922,7 +923,8 @@ public class SqlPanel extends JPanel {
 		}
 
 		int result = JOptionPane.showConfirmDialog(this,
-				"Current script has unsaved changes. Do you want to save before " + action + "?", "Unsaved Changes",
+				String.format("Current script has unsaved changes. Do you want to save before %s?", action),
+				"Unsaved Changes",
 				JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
 
 		if (result == JOptionPane.YES_OPTION) {
@@ -1043,7 +1045,11 @@ public class SqlPanel extends JPanel {
 	private void applyBusyState() {
 		urlComboBox.setEnabled(false);
 		statusLabel.setBackground(COLOR_BUSY);
-		statusLabel.setText("Busy: " + executor.getCurrentXid());
+		statusLabel.setText(String.format("Busy: %s", executor.getCurrentXid()));
+		statusLabel.setToolTipText("""
+				A statement is currently executing in transaction %s. \
+				Actions are disabled until it completes (it may be waiting for a lock).\
+				""".formatted(executor.getCurrentXid()));
 		setAllActionsEnabled(false);
 		isolationLevelComboBox.setEnabled(false);
 	}
@@ -1054,7 +1060,11 @@ public class SqlPanel extends JPanel {
 	private void applyInTransactionState() {
 		urlComboBox.setEnabled(false);
 		statusLabel.setBackground(COLOR_IN_TRANSACTION);
-		statusLabel.setText("In Tx: " + executor.getCurrentXid());
+		statusLabel.setText(String.format("In Tx: %s", executor.getCurrentXid()));
+		statusLabel.setToolTipText("""
+				Transaction %s is open and may hold locks. \
+				Commit or roll back to release them.\
+				""".formatted(executor.getCurrentXid()));
 
 		nextAction.setEnabled(executor.isResultSetOpen());
 		updateAction.setEnabled(executor.isResultSetPositioned());
@@ -1072,6 +1082,7 @@ public class SqlPanel extends JPanel {
 		urlComboBox.setEnabled(false);
 		statusLabel.setBackground(COLOR_CONNECTED);
 		statusLabel.setText("Connected");
+		statusLabel.setToolTipText("Connected to the database; no transaction is active.");
 
 		commitAction.setEnabled(false);
 		rollbackAction.setEnabled(false);
@@ -1093,6 +1104,7 @@ public class SqlPanel extends JPanel {
 		urlComboBox.setEnabled(true);
 		statusLabel.setBackground(COLOR_DISCONNECTED);
 		statusLabel.setText("Disconnected");
+		statusLabel.setToolTipText("Not connected to a database. Select a URL and click Connect.");
 
 		commitAction.setEnabled(false);
 		rollbackAction.setEnabled(false);
