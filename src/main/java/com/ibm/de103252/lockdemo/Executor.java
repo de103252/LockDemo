@@ -300,6 +300,9 @@ public class Executor {
 			rollback0();
 		} else
 			try {
+				// A new statement replaces the previous one and its result set.
+				closeResultSet();
+				closeStatement();
 				stmt = connection.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_UPDATABLE);
 				pcs.firePropertyChange("busy", this.busy, this.busy = true);
 
