@@ -434,13 +434,13 @@ public class LockDemo {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				try {
-					UIManager.setLookAndFeel((LookAndFeel) Class.forName(laf.getClassName()).newInstance());
+					UIManager.setLookAndFeel(laf.getClassName());
 					SwingUtilities.updateComponentTreeUI(frmDatabaseLockDemo);
 					Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
 					prefs.put(PREF_LOOK_AND_FEEL, laf.getClassName());
 				} catch (IllegalAccessException | InstantiationException | ClassNotFoundException
 						| UnsupportedLookAndFeelException e1) {
-					LOGGER.log(Level.INFO, "Error switching look and feel", e);
+					LOGGER.log(Level.INFO, "Error switching look and feel", e1);
 				}
 			}
 		});
