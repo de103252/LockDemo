@@ -116,6 +116,7 @@ public class SqlPanel extends JPanel {
 	private JComboBox<String> urlComboBox;
 	private JComboBox<IsolationLevel> isolationLevelComboBox;
 	private JLabel statusLabel;
+	private AutoCompletion autoCompletion;
 
 	// Actions
 	private Action executeAction;
@@ -551,6 +552,10 @@ public class SqlPanel extends JPanel {
 			public void propertyChange(PropertyChangeEvent evt) {
 				if ("result".equals(evt.getPropertyName())) {
 					updateResultArea(evt.getNewValue());
+				} else if ("connected".equals(evt.getPropertyName()) && (boolean) evt.getNewValue()) {
+					// Connecting is asynchronous: only now is it known that it succeeded.
+					setupAutoCompletion();
+					saveUrlToPreferences(executor.getUrl());
 				}
 				updateControlStates();
 			}
@@ -591,10 +596,6 @@ public class SqlPanel extends JPanel {
 			String url = getSelectedUrl();
 			if (url != null) {
 				executor.connect(url);
-				if (executor.isConnected()) {
-					setupAutoCompletion();
-					saveUrlToPreferences(url);
-				}
 			}
 		}
 	}
@@ -962,11 +963,14 @@ public class SqlPanel extends JPanel {
 	 * Setup auto-completion for SQL keywords.
 	 */
 	private void setupAutoCompletion() {
+		if (autoCompletion != null) {
+			return; // already installed by an earlier connect
+		}
 		CompletionProvider provider = createCompletionProvider();
-		AutoCompletion ac = new AutoCompletion(provider);
-		ac.install(sqlEditor);
-		ac.setAutoActivationEnabled(true);
-		ac.setAutoActivationDelay(AUTO_COMPLETION_DELAY_MS);
+		autoCompletion = new AutoCompletion(provider);
+		autoCompletion.install(sqlEditor);
+		autoCompletion.setAutoActivationEnabled(true);
+		autoCompletion.setAutoActivationDelay(AUTO_COMPLETION_DELAY_MS);
 	}
 
 	/**
