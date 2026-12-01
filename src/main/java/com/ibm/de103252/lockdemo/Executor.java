@@ -500,7 +500,9 @@ public class Executor {
 	}
 
 	public void setResult(String result) {
-		if (!result.endsWith("\n")) {
+		if (result == null) {
+			result = "";
+		} else if (!result.isEmpty() && !result.endsWith("\n")) {
 			result += "\n";
 		}
 		pcs.firePropertyChange("result", this.result, this.result = result);

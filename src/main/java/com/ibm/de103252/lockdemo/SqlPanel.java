@@ -915,7 +915,9 @@ public class SqlPanel extends JPanel {
 
 		if (result == JOptionPane.YES_OPTION) {
 			saveScript();
-			return true;
+			// The user may have cancelled the file chooser or declined to overwrite, or
+			// saving may have failed: proceed only if the changes are really saved.
+			return !scriptManager.isModified(sqlEditor.getText());
 		}
 
 		return result != JOptionPane.CANCEL_OPTION;
