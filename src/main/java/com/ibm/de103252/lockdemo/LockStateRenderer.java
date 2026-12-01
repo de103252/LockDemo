@@ -32,8 +32,6 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 	private int tableColumn = -1;
 	private int locknameColumn = -1;
 
-	private boolean columnIndicesInitialized;
-
 	@Override
 	public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus,
 			int row, int column) {
@@ -84,11 +82,18 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 	}
 
 	/**
-	 * Find the indices of important columns.
+	 * Find the indices of important columns. This is done on every call and not
+	 * cached: the renderer outlives the table model (a reconnect to another
+	 * database installs a model with different columns), and the user can move
+	 * columns, which changes their view indices.
 	 */
 	private void findColumnIndices(JTable table) {
-		if (columnIndicesInitialized)
-			return;
+		xidColumn = -1;
+		modeColumn = -1;
+		stateColumn = -1;
+		statusColumn = -1;
+		tableColumn = -1;
+		locknameColumn = -1;
 		for (int i = 0; i < table.getColumnCount(); i++) {
 			String colName = table.getColumnName(i).toUpperCase();
 			if (colName.contains("XID") || colName.contains("LUWID")) {
@@ -105,7 +110,6 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 				locknameColumn = i;
 			}
 		}
-		columnIndicesInitialized = true;
 	}
 
 	/**
