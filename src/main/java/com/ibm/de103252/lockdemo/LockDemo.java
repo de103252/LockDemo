@@ -5,22 +5,18 @@ import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.themes.FlatMacLightLaf;
 
-import javax.sql.rowset.JdbcRowSet;
-import javax.sql.rowset.RowSetProvider;
 import javax.swing.*;
 import javax.swing.UIManager.LookAndFeelInfo;
+import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumnModel;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
-import java.beans.PropertyChangeEvent;
-import java.beans.PropertyChangeListener;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
-import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
@@ -34,15 +30,16 @@ import static java.awt.event.KeyEvent.*;
 public class LockDemo {
 	private static final Logger LOGGER;
 
-	private static final int LOCK_UPDATE_INTERVAL_MS = 250;
 	private static final String PREF_LOOK_AND_FEEL = "lookAndFeel";
 
 	private JFrame frmDatabaseLockDemo;
 	private SqlPanel leftSqlPanel;
 	private SqlPanel rightSqlPanel;
 	private JTable lockDisplay;
-	private JdbcRowSet lockRowSet;
-	private volatile boolean running = true;
+	/** Reads the locks while the left panel is connected; volatile for {@link #shutdown()}. */
+	private volatile LockMonitor lockMonitor;
+	/** The model of {@link #lockDisplay} while the monitor runs; event dispatch thread only. */
+	private SnapshotTableModel lockModel;
 
 	static {
 		// Read the configuration as a stream: the resource is not a file when the
@@ -79,38 +76,46 @@ public class LockDemo {
 			} catch (Exception e) {
 				LOGGER.log(Level.SEVERE, "Problem setting window visibility", e);
 			}
-			try {
-				window.initLockDisplay();
-			} catch (SQLException e) {
-				LOGGER.log(Level.SEVERE, "Failed to initialize lock display", e);
-			}
 		});
 		prefs.flush();
 	}
 
-	private void initLockDisplay() throws SQLException {
-		new Thread(this::updateLockInfo).start();
+	/**
+	 * Start reading the locks of the database that the left panel is connected to.
+	 * Must be called on the event dispatch thread.
+	 */
+	private void startLockMonitor() {
+		stopLockMonitor();
+		Executor executor = leftSqlPanel.getExecutor();
+		String sql = executor.getLockSQL();
+		if (sql == null) {
+			LOGGER.info("The locks of this database cannot be shown: it is not supported");
+			return;
+		}
+		lockMonitor = new LockMonitor(executor.getUrl(), sql, this::showLocks);
+		lockMonitor.start();
 	}
 
-	private void updateLockInfo() {
-		while (running) {
-			if (lockRowSet != null) {
-				try {
-					lockRowSet.execute();
-					// Analyze locks for conflict highlighting after each update
-					if (lockDisplay != null) {
-						SwingUtilities.invokeLater(() -> lockDisplay.repaint());
-					}
-				} catch (SQLException e) {
-					LOGGER.log(Level.SEVERE, "Error updating lock info", e);
-				}
-			}
-			try {
-				Thread.sleep(LOCK_UPDATE_INTERVAL_MS);
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-				break;
-			}
+	/**
+	 * Stop reading the locks and clear the lock display. Must be called on the
+	 * event dispatch thread.
+	 */
+	private void stopLockMonitor() {
+		LockMonitor monitor = lockMonitor;
+		if (monitor != null) {
+			monitor.close();
+			lockMonitor = null;
+			lockModel = null;
+			lockDisplay.setModel(new DefaultTableModel());
+		}
+	}
+
+	private void showLocks(LockMonitor.Snapshot snapshot) {
+		if (lockModel == null) {
+			lockModel = new SnapshotTableModel(snapshot);
+			lockDisplay.setModel(lockModel);
+		} else {
+			lockModel.update(snapshot);
 		}
 	}
 
@@ -118,15 +123,9 @@ public class LockDemo {
 	 * Shutdown the application and clean up resources.
 	 */
 	public void shutdown() {
-		running = false;
-
-		// Close lock rowset
-		if (lockRowSet != null) {
-			try {
-				lockRowSet.close();
-			} catch (SQLException e) {
-				LOGGER.log(Level.SEVERE, "Error closing lock rowset", e);
-			}
+		LockMonitor monitor = lockMonitor;
+		if (monitor != null) {
+			monitor.close();
 		}
 
 		// Shutdown executors and close connections
@@ -259,31 +258,13 @@ public class LockDemo {
 		lockPanel.add(scrollPane, BorderLayout.CENTER);
 
 		splitPane.setRightComponent(lockPanel);
-		leftSqlPanel.getExecutor().addPropertyChangeListener(new PropertyChangeListener() {
-			@Override
-			public void propertyChange(PropertyChangeEvent evt) {
-				if (evt.getPropertyName().equals("connected")) {
-					connected((boolean) evt.getNewValue());
-				}
-			}
-
-			private void connected(boolean connected) {
-				try {
-					if (connected) {
-						lockRowSet = RowSetProvider.newFactory().createJdbcRowSet();
-						Object selectedItem = leftSqlPanel.getUrlComboBox().getSelectedItem();
-						if (selectedItem != null) {
-							lockRowSet.setUrl(selectedItem.toString());
-						}
-						lockRowSet.setCommand(leftSqlPanel.getExecutor().getLockSQL());
-						lockRowSet.execute();
-						lockDisplay.setModel(new RowSetTableModel(lockRowSet));
-					} else {
-						lockRowSet.close();
-						lockRowSet = null;
-					}
-				} catch (SQLException e) {
-					LOGGER.log(Level.SEVERE, "Error closing lock rowset", e);
+		// The executor notifies on the event dispatch thread
+		leftSqlPanel.getExecutor().addPropertyChangeListener(evt -> {
+			if (evt.getPropertyName().equals("connected")) {
+				if ((boolean) evt.getNewValue()) {
+					startLockMonitor();
+				} else {
+					stopLockMonitor();
 				}
 			}
 		});
