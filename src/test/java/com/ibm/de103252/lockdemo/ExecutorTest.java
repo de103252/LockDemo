@@ -1,6 +1,7 @@
 package com.ibm.de103252.lockdemo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -58,6 +59,34 @@ class ExecutorTest {
 		executor.setResult("a");
 		executor.setResult("");
 		assertEquals("", executor.getResult());
+	}
+
+	@Test
+	void unexpectedErrorIsShownInTheResult() throws InterruptedException {
+		// Not connected: running a statement fails with a NullPointerException
+		executor.execute("select 1");
+		await(() -> executor.getResult().contains("Unexpected error"));
+	}
+
+	@Test
+	void disconnectRunsOnTheExecutorThread() throws InterruptedException {
+		connectToH2();
+		executor.disconnect();
+		await(() -> executor.getIsolationLevel() == null);
+		assertFalse(executor.isConnected());
+		// Disconnecting when not connected is harmless
+		executor.disconnect();
+		executor.execute("select 1");
+		await(() -> executor.getResult().contains("Unexpected error"));
+	}
+
+	@Test
+	void isolationLevelIsSetBeforeTheNextStatement() throws InterruptedException {
+		connectToH2();
+		await(() -> executor.getIsolationLevel() != null);
+		assertEquals(IsolationLevel.ReadCommitted, executor.getIsolationLevel());
+		executor.setIsolationLevel(IsolationLevel.Serializable.getIsolation());
+		await(() -> executor.getIsolationLevel() == IsolationLevel.Serializable);
 	}
 
 	@Test

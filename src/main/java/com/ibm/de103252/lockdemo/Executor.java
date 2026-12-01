@@ -128,8 +128,10 @@ public class Executor {
 				.collect(Collectors.joining(" ")) + "\n";
 	}
 
-	private boolean busy;
-	private Connection connection;
+	// Threading: all JDBC calls run on the single executor thread. The state below
+	// is also read by the event dispatch thread, hence volatile.
+	private volatile boolean busy;
+	private volatile Connection connection;
 	/** The database specific SQL for the current connection, empty if unsupported. */
 	private volatile Optional<LockDialect> dialect = Optional.empty();
 	private final ExecutorService ex = Executors.newSingleThreadExecutor();
@@ -140,17 +142,26 @@ public class Executor {
 	 */
 	private final SwingPropertyChangeSupport pcs = new SwingPropertyChangeSupport(this, true);
 
-	private String result = "";
+	/** Guards the read-modify-write of {@link #result}. */
+	private final Object resultLock = new Object();
 
-	private ResultSet resultSet;
+	private volatile String result = "";
 
-	private boolean resultSetPositioned;
+	private volatile ResultSet resultSet;
 
-	private PreparedStatement stmt;
+	private volatile boolean resultSetPositioned;
 
-	private String url;
+	private volatile PreparedStatement stmt;
 
-	private String xid;
+	private volatile String url;
+
+	private volatile String xid;
+
+	/**
+	 * The isolation level of the connection, which the executor thread keeps up to
+	 * date so that other threads need not ask the connection.
+	 */
+	private volatile IsolationLevel isolationLevel;
 
 	public void addPropertyChangeListener(PropertyChangeListener listener) {
 		pcs.addPropertyChangeListener(listener);
@@ -164,11 +175,25 @@ public class Executor {
 		if (!row.endsWith("\n")) {
 			row += "\n";
 		}
-		if (getResult() == null) {
-			setResult(row);
-		} else {
+		synchronized (resultLock) {
 			setResult(getResult() + row);
 		}
+	}
+
+	/**
+	 * Runs a task on the executor thread. An unexpected exception is shown in the
+	 * result instead of being lost in the discarded {@link java.util.concurrent.Future}
+	 * of {@link ExecutorService#submit}.
+	 */
+	private void run(Runnable task) {
+		ex.execute(() -> {
+			try {
+				task.run();
+			} catch (RuntimeException e) {
+				LOGGER.log(Level.SEVERE, "Unexpected error", e);
+				appendToResult(String.format("!!! Unexpected error: %s", e));
+			}
+		});
 	}
 
 	private void closeResultSet() {
@@ -194,7 +219,7 @@ public class Executor {
 	}
 
 	public void commit() {
-		ex.submit(() -> commit0());
+		run(this::commit0);
 	}
 
 	private void commit0() {
@@ -202,7 +227,8 @@ public class Executor {
 	}
 
 	public void connect() {
-		ex.submit(() -> connect0(getUrl()));
+		String url = getUrl();
+		run(() -> connect0(url));
 	}
 
 	public void connect(String url) {
@@ -219,6 +245,7 @@ public class Executor {
 			// they ask for the lock SQL. It is created here, on the executor thread, so
 			// that a dialect that depends on the thread gets a thread of its own.
 			dialect = LockDialects.forProduct(conn.getMetaData().getDatabaseProductName());
+			isolationLevel = IsolationLevel.valueOf(conn.getTransactionIsolation());
 			setConnection(conn);
 			Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
 			prefs.put("url", url);
@@ -228,13 +255,22 @@ public class Executor {
 	}
 
 	public void disconnect() {
+		run(this::disconnect0);
+	}
+
+	private void disconnect0() {
+		Connection conn = connection;
+		if (conn == null) {
+			return;
+		}
 		try {
-			connection.close();
+			conn.close();
 			// Closing the connection ended the transaction (if the database allows it);
 			// drop the state that belonged to it before notifying listeners.
 			setTransactionId(null);
 			closeStatement();
 			closeResultSet();
+			isolationLevel = null;
 			setConnection(null);
 		} catch (SQLException e) {
 			// If a tx is open, connection will not close. User must rollback first.
@@ -269,7 +305,7 @@ public class Executor {
 	}
 
 	public void execute(String sql) {
-		ex.submit(() -> execute0(sql));
+		run(() -> execute0(sql));
 	}
 
 	private void execute0(String sqls) {
@@ -336,13 +372,14 @@ public class Executor {
 		return xid;
 	}
 
+	/**
+	 * The isolation level of the connection.
+	 *
+	 * @return the level, or null if not connected or if the level is not one of
+	 *         {@link IsolationLevel}
+	 */
 	public IsolationLevel getIsolationLevel() {
-		try {
-			return IsolationLevel.valueOf(getConnection().getTransactionIsolation());
-		} catch (SQLException e) {
-			appendToResult(e);
-			return null;
-		}
+		return isolationLevel;
 	}
 
 	public String getLocks() {
@@ -404,8 +441,9 @@ public class Executor {
 	}
 
 	public boolean isConnected() {
+		Connection conn = connection;
 		try {
-			return connection != null && !connection.isClosed();
+			return conn != null && !conn.isClosed();
 		} catch (SQLException e) {
 			sqlException(e);
 			return false;
@@ -417,8 +455,9 @@ public class Executor {
 	}
 
 	public boolean isResultSetOpen() {
+		ResultSet rs = resultSet;
 		try {
-			return resultSet != null && !resultSet.isClosed();
+			return rs != null && !rs.isClosed();
 		} catch (SQLException e) {
 			return false;
 		}
@@ -429,7 +468,7 @@ public class Executor {
 	}
 
 	public void next() {
-		ex.execute(() -> next0());
+		run(this::next0);
 	}
 
 	private void next0() {
@@ -477,7 +516,7 @@ public class Executor {
 	}
 
 	public void rollback() {
-		ex.submit(() -> rollback0());
+		run(this::rollback0);
 	}
 
 	private void rollback0() {
@@ -490,12 +529,22 @@ public class Executor {
 		pcs.firePropertyChange("connected", wasConnected, connection != null);
 	}
 
+	/**
+	 * Sets the isolation level of the connection, on the executor thread, before
+	 * the statements that were submitted later.
+	 */
 	public void setIsolationLevel(int isolationLevel) {
-		if (getConnection() != null) {
+		run(() -> setIsolationLevel0(isolationLevel));
+	}
+
+	private void setIsolationLevel0(int level) {
+		Connection conn = connection;
+		if (conn != null) {
 			try {
-				if (getConnection().getTransactionIsolation() != isolationLevel) {
-					getConnection().setTransactionIsolation(isolationLevel);
+				if (conn.getTransactionIsolation() != level) {
+					conn.setTransactionIsolation(level);
 				}
+				isolationLevel = IsolationLevel.valueOf(conn.getTransactionIsolation());
 			} catch (SQLException e) {
 				appendToResult(e);
 			}
@@ -508,7 +557,9 @@ public class Executor {
 		} else if (!result.isEmpty() && !result.endsWith("\n")) {
 			result += "\n";
 		}
-		pcs.firePropertyChange("result", this.result, this.result = result);
+		synchronized (resultLock) {
+			pcs.firePropertyChange("result", this.result, this.result = result);
+		}
 	}
 
 	public void setResultSet(ResultSet resultSet) {
@@ -595,7 +646,7 @@ public class Executor {
 	}
 
 	public void update() {
-		ex.submit(() -> update0());
+		run(this::update0);
 	}
 
 	private void update0() {
