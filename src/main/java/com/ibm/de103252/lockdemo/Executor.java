@@ -6,7 +6,6 @@ import static java.sql.Types.DOUBLE;
 import static java.sql.Types.FLOAT;
 import static java.sql.Types.INTEGER;
 import static java.sql.Types.SMALLINT;
-import static java.util.function.Predicate.not;
 
 import java.beans.PropertyChangeListener;
 import java.sql.Connection;
@@ -274,12 +273,19 @@ public class Executor {
 	}
 
 	private void execute0(String sqls) {
-		List<String> statements = split(sqls);
-		for (String sql : statements) {
-			if (!sql.matches("\\s*--.*")) {
+		for (String sql : ScriptManager.parseStatements(sqls)) {
+			if (!isCommentOnly(sql)) {
 				executeOne(sql);
 			}
 		}
+	}
+
+	/**
+	 * Whether the text contains nothing but comments and blanks, for example the
+	 * comment after the last semicolon of a script.
+	 */
+	private static boolean isCommentOnly(String sql) {
+		return sql.replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "").isBlank();
 	}
 
 	private void executeOne(String sql) {
@@ -577,13 +583,6 @@ public class Executor {
 				System.err.println(String.format("Error closing statement: %s", e.getMessage()));
 			}
 		}
-	}
-
-	private List<String> split(String sqls) {
-		return Arrays.asList(sqls.split(";"))
-		             .stream()
-					 .filter(not(String::isBlank))
-					 .collect(Collectors.toList());
 	}
 
 	private void sqlException(SQLException e) {

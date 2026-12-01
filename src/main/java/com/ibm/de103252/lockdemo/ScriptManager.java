@@ -83,7 +83,7 @@ public class ScriptManager {
      * @param script The SQL script to parse
      * @return List of individual SQL statements
      */
-    public List<String> parseStatements(String script) {
+    public static List<String> parseStatements(String script) {
         if (script == null || script.trim().isEmpty()) {
             return new ArrayList<>();
         }
