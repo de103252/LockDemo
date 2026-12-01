@@ -709,23 +709,7 @@ public class SqlPanel extends JPanel {
 			return;
 		}
 
-		// Basic SQL formatting
-		String formatted = text
-				// Add newlines before major keywords
-				.replaceAll("(?i)\\s+(SELECT|FROM|WHERE|JOIN|INNER|LEFT|RIGHT|OUTER|ON|GROUP BY|ORDER BY|HAVING|UNION)",
-						"\n$1")
-				.replaceAll("(?i)\\s+(INSERT|INTO|VALUES|UPDATE|SET|DELETE)", "\n$1")
-				.replaceAll("(?i)\\s+(BEGIN|COMMIT|ROLLBACK)", "\n$1")
-				// Clean up multiple spaces
-				.replaceAll("\\s+", " ")
-				// Clean up multiple newlines
-				.replaceAll("\\n+", "\n")
-				// Trim each line
-				.replaceAll("(?m)^\\s+|\\s+$", "")
-				// Add indentation for certain keywords
-				.replaceAll("(?m)^(WHERE|AND|OR|ON|SET|VALUES)", "  $1").trim();
-
-		sqlEditor.setText(formatted);
+		sqlEditor.setText(SqlFormatter.format(text));
 		sqlEditor.setCaretPosition(0);
 	}
 
