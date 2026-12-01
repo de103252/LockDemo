@@ -5,19 +5,16 @@ import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.themes.FlatMacLightLaf;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.EventQueue;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.Toolkit;
+import javax.sql.rowset.JdbcRowSet;
+import javax.sql.rowset.RowSetProvider;
+import javax.swing.*;
+import javax.swing.UIManager.LookAndFeelInfo;
+import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableColumnModel;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
-import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.net.URL;
@@ -26,30 +23,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 
-import javax.sql.rowset.JdbcRowSet;
-import javax.sql.rowset.RowSetProvider;
-import javax.swing.AbstractAction;
-import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
-import javax.swing.JPanel;
-import javax.swing.JRadioButtonMenuItem;
-import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
-import javax.swing.JTable;
-import javax.swing.KeyStroke;
-import javax.swing.LookAndFeel;
-import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import javax.swing.UIManager.LookAndFeelInfo;
-import javax.swing.UnsupportedLookAndFeelException;
-import javax.swing.plaf.nimbus.NimbusLookAndFeel;
-import javax.swing.table.TableCellRenderer;
-import javax.swing.table.TableColumnModel;
+import static java.awt.event.InputEvent.ALT_DOWN_MASK;
+import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
+import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
+import static java.awt.event.KeyEvent.*;
 
 public class LockDemo {
 	private static final Logger LOGGER;
@@ -176,9 +153,6 @@ public class LockDemo {
 		frmDatabaseLockDemo.setBounds(100, 100, 915, 572);
 		frmDatabaseLockDemo.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
-		// Create menu bar
-		createMenuBar();
-
 		GridBagLayout gridBagLayout = new GridBagLayout();
 		gridBagLayout.columnWidths = new int[] { 0, 0 };
 		gridBagLayout.rowHeights = new int[] { 0, 0 };
@@ -219,6 +193,13 @@ public class LockDemo {
 		gbc_rightSqlPanel.gridx = 1;
 		gbc_rightSqlPanel.gridy = 0;
 		panel.add(rightSqlPanel, gbc_rightSqlPanel);
+
+		// Mirror the URL selected or entered on the left to the right (not vice versa)
+		leftSqlPanel.getUrlComboBox().addActionListener(
+				e -> rightSqlPanel.getUrlComboBox().setSelectedItem(leftSqlPanel.getUrlComboBox().getSelectedItem()));
+
+		// Create menu bar (requires the SQL panels to exist)
+		createMenuBar();
 		JScrollPane scrollPane = new JScrollPane();
 		scrollPane.addComponentListener(new ComponentAdapter() {
 			@Override
@@ -365,6 +346,12 @@ public class LockDemo {
 		FlatLightLaf.setup();
 	}
 
+	private void exitApplication() {
+		frmDatabaseLockDemo.setVisible(false);
+		frmDatabaseLockDemo.dispose();
+		System.exit(0);
+	}
+
 	/**
 	 * Create and configure the menu bar with File menu for script operations.
 	 */
@@ -373,81 +360,18 @@ public class LockDemo {
 
 		AbstractAction exitAction = new AbstractAction("Exit") {
 			@Override
-			public void actionPerformed(ActionEvent e) {
-				frmDatabaseLockDemo.setVisible(false);
-				frmDatabaseLockDemo.dispose();
-				System.exit(0);
-			}
+			public void actionPerformed(ActionEvent e) { exitApplication(); }
 		};
 
 		// File menu for left panel
-		JMenu fileMenuLeft = new JMenu("File (Left)");
-		fileMenuLeft.setMnemonic(KeyEvent.VK_L);
-		fileMenuLeft.setDisplayedMnemonicIndex(6);
-
-		JMenuItem newItemLeft = new JMenuItem("New");
-		newItemLeft.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_N, KeyEvent.CTRL_DOWN_MASK));
-		newItemLeft.addActionListener(e -> leftSqlPanel.newScript());
-		fileMenuLeft.add(newItemLeft);
-
-		JMenuItem openItemLeft = new JMenuItem("Open...");
-		openItemLeft.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, KeyEvent.CTRL_DOWN_MASK));
-		openItemLeft.addActionListener(e -> leftSqlPanel.openScript());
-		fileMenuLeft.add(openItemLeft);
-
-		JMenuItem saveItemLeft = new JMenuItem("Save");
-		saveItemLeft.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, KeyEvent.CTRL_DOWN_MASK));
-		saveItemLeft.addActionListener(e -> leftSqlPanel.saveScript());
-		fileMenuLeft.add(saveItemLeft);
-
-		JMenuItem saveAsItemLeft = new JMenuItem("Save As...");
-		saveAsItemLeft.setAccelerator(
-				KeyStroke.getKeyStroke(KeyEvent.VK_S, KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK));
-		saveAsItemLeft.addActionListener(e -> leftSqlPanel.saveScriptAs());
-		fileMenuLeft.add(saveAsItemLeft);
-
-		fileMenuLeft.add(exitAction);
-
-		menuBar.add(fileMenuLeft);
+        menuBar.add(createFileMenu(true, leftSqlPanel, exitAction));
 
 		// File menu for right panel
-		JMenu fileMenuRight = new JMenu("File (Right)");
-		fileMenuRight.setMnemonic(KeyEvent.VK_R);
-
-		JMenuItem newItemRight = new JMenuItem("New");
-		newItemRight.setAccelerator(
-				KeyStroke.getKeyStroke(KeyEvent.VK_N, KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK));
-		newItemRight.addActionListener(e -> rightSqlPanel.newScript());
-		fileMenuRight.add(newItemRight);
-
-		JMenuItem openItemRight = new JMenuItem("Open...");
-		openItemRight.setAccelerator(
-				KeyStroke.getKeyStroke(KeyEvent.VK_O, KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK));
-		openItemRight.addActionListener(e -> rightSqlPanel.openScript());
-		fileMenuRight.add(openItemRight);
-
-		JMenuItem saveItemRight = new JMenuItem("Save");
-		saveItemRight.setAccelerator(
-				KeyStroke.getKeyStroke(KeyEvent.VK_S, KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK));
-		saveItemRight.addActionListener(e -> rightSqlPanel.saveScript());
-		fileMenuRight.add(saveItemRight);
-
-		JMenuItem saveAsItemRight = new JMenuItem("Save As...");
-		saveAsItemRight.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S,
-				KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK));
-		saveAsItemRight.addActionListener(e -> rightSqlPanel.saveScriptAs());
-		fileMenuRight.add(saveAsItemRight);
-
-		fileMenuRight.add(exitAction);
-
-		menuBar.add(fileMenuRight);
+        menuBar.add(createFileMenu(false, rightSqlPanel, exitAction));
 
 		// View menu for theme selection
-		JMenu viewMenu = new JMenu("View");
-		viewMenu.setMnemonic(KeyEvent.VK_V);
-
 		JMenu themeMenu = new JMenu("Theme");
-		themeMenu.setMnemonic(KeyEvent.VK_T);
+		themeMenu.setMnemonic(VK_T);
 
 		ButtonGroup themeGroup = new ButtonGroup();
 		String currentLaf = UIManager.getLookAndFeel().getClass().getName();
@@ -456,11 +380,50 @@ public class LockDemo {
 			lafItem.setSelected(laf.getClassName().equals(currentLaf));
 			themeGroup.add(lafItem);
 			themeMenu.add(lafItem);
-
 		}
 		menuBar.add(themeMenu);
 
 		frmDatabaseLockDemo.setJMenuBar(menuBar);
+	}
+
+	/**
+	 * Helper method to create a File menu for a given SqlPanel, reducing code duplication.
+	 *
+	 * @param left       {@code true} to create the left menu (mnemonic L, Ctrl accelerators),
+	 *                   {@code false} to create the right menu (mnemonic R, Ctrl+Alt accelerators)
+	 * @param sqlPanel   the panel on which the New, Open, Save and Save As actions operate
+	 * @param exitAction the action added as the last menu entry to exit the application
+	 * @return the configured JMenu
+	 */
+	private JMenu createFileMenu(boolean left, SqlPanel sqlPanel, AbstractAction exitAction) {
+		JMenu fileMenu = new JMenu(left ? "File (Left)" : "File (Right)");
+		fileMenu.setMnemonic(left ? VK_L : VK_R);
+		fileMenu.setDisplayedMnemonicIndex(6);
+
+		int vk_mask = CTRL_DOWN_MASK | (left ? 0 : ALT_DOWN_MASK);
+		JMenuItem newItem = new JMenuItem("New");
+		newItem.setAccelerator(KeyStroke.getKeyStroke(VK_N, vk_mask));
+		newItem.addActionListener(e -> sqlPanel.newScript());
+		fileMenu.add(newItem);
+
+		JMenuItem openItem = new JMenuItem("Open...");
+		openItem.setAccelerator(KeyStroke.getKeyStroke(VK_O, vk_mask));
+		openItem.addActionListener(e -> sqlPanel.openScript());
+		fileMenu.add(openItem);
+
+		JMenuItem saveItem = new JMenuItem("Save");
+		saveItem.setAccelerator(KeyStroke.getKeyStroke(VK_S, vk_mask));
+		saveItem.addActionListener(e -> sqlPanel.saveScript());
+		fileMenu.add(saveItem);
+
+		JMenuItem saveAsItem = new JMenuItem("Save As...");
+		saveAsItem.setAccelerator(KeyStroke.getKeyStroke(VK_S, vk_mask | SHIFT_DOWN_MASK));
+		saveAsItem.addActionListener(e -> sqlPanel.saveScriptAs());
+		fileMenu.add(saveAsItem);
+
+		fileMenu.add(exitAction);
+
+		return fileMenu;
 	}
 
 	private JRadioButtonMenuItem createLafItem(LookAndFeelInfo laf) {
