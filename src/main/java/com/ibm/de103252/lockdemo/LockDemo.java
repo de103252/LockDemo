@@ -17,9 +17,12 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.sql.SQLException;
 import java.util.logging.Level;
+import java.util.logging.LogManager;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 
@@ -42,10 +45,15 @@ public class LockDemo {
 	private volatile boolean running = true;
 
 	static {
-		String path = LockDemo.class.getClassLoader()
-				.getResource("logging.properties")
-				.getFile();
-		System.setProperty("java.util.logging.config.file", path);
+		// Read the configuration as a stream: the resource is not a file when the
+		// application runs from a jar, and a file path would be URL-encoded.
+		try (InputStream config = LockDemo.class.getResourceAsStream("/logging.properties")) {
+			if (config != null) {
+				LogManager.getLogManager().readConfiguration(config);
+			}
+		} catch (IOException e) {
+			e.printStackTrace();
+		}
 		LOGGER = Logger.getLogger(LockDemo.class.getName());
 	}
 
