@@ -110,6 +110,10 @@ public class LockStateRenderer extends DefaultTableCellRenderer {
 				locknameColumn = i;
 			}
 		}
+		// Db2 has no MODE column: its STATE column holds the lock mode (IS, IX, S, ...)
+		if (modeColumn == -1) {
+			modeColumn = stateColumn;
+		}
 	}
 
 	/**

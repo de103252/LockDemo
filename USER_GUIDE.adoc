@@ -469,6 +469,8 @@ The rows of the lock display are colored as follows, in this order of precedence
 |*No color* |Any other mode.
 |===
 
+NOTE: Db2 for z/OS has no `MODE` column; its `STATE` column holds the lock mode, which is what the colors use. Because that column never contains `WAIT`, the orange and red rows do not occur with Db2.
+
 TIP: Orange rows tell you *who is waiting*; red rows tell you *whom they are waiting for*.
 
 [[h2-differences]]
