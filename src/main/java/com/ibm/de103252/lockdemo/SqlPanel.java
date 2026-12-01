@@ -750,24 +750,25 @@ public class SqlPanel extends JPanel {
 		DefaultComboBoxModel<String> model = new DefaultComboBoxModel<>();
 		String lastUsedUrl = null;
 
+		// The default URLs are always offered
+		for (String url : DEFAULT_URLS) {
+			model.addElement(url);
+		}
+
 		try {
 			lastUsedUrl = prefs.get(PREF_LAST_USED_URL, null);
 
-			// Load all saved URLs
+			// Add the saved URLs that are not default URLs
 			for (String key : prefs.keys()) {
 				if (key.startsWith(PREF_URL_PREFIX)) {
-					model.addElement(prefs.get(key, ""));
+					String url = prefs.get(key, "");
+					if (model.getIndexOf(url) < 0) {
+						model.addElement(url);
+					}
 				}
 			}
 		} catch (BackingStoreException e) {
 			LOGGER.log(Level.WARNING, "Failed to load URLs from preferences", e);
-		}
-
-		// Add default URLs if none saved
-		if (model.getSize() == 0) {
-			for (String url : DEFAULT_URLS) {
-				model.addElement(url);
-			}
 		}
 
 		urlComboBox.setModel(model);
