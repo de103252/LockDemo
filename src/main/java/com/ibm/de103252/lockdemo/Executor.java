@@ -134,7 +134,12 @@ public class Executor {
 	/** The database specific SQL for the current connection, empty if unsupported. */
 	private volatile Optional<LockDialect> dialect = Optional.empty();
 	private final ExecutorService ex = Executors.newSingleThreadExecutor();
-	private final SwingPropertyChangeSupport pcs = new SwingPropertyChangeSupport(this);
+	/**
+	 * Listeners are Swing components, so they are notified on the event dispatch
+	 * thread, regardless of the thread (usually the executor thread) that changed
+	 * the property.
+	 */
+	private final SwingPropertyChangeSupport pcs = new SwingPropertyChangeSupport(this, true);
 
 	private String result = "";
 

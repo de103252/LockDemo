@@ -55,26 +55,28 @@ public class LockDemo {
 	public static void main(String[] args) throws Exception {
 		Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
 		prefs.keys();
-		final LockDemo window = new LockDemo();
 
-		// Add shutdown hook for cleanup
-		Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-			LOGGER.info("Shutting down LockDemo...");
-			window.shutdown();
-		}));
-
+		// Swing components must be created and shown on the event dispatch thread.
 		EventQueue.invokeLater(() -> {
+			final LockDemo window = new LockDemo();
+
+			// Add shutdown hook for cleanup
+			Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+				LOGGER.info("Shutting down LockDemo...");
+				window.shutdown();
+			}));
+
 			try {
 				window.frmDatabaseLockDemo.setVisible(true);
 			} catch (Exception e) {
 				LOGGER.log(Level.SEVERE, "Problem setting window visibility", e);
 			}
+			try {
+				window.initLockDisplay();
+			} catch (SQLException e) {
+				LOGGER.log(Level.SEVERE, "Failed to initialize lock display", e);
+			}
 		});
-		try {
-			window.initLockDisplay();
-		} catch (SQLException e) {
-			LOGGER.log(Level.SEVERE, "Failed to initialize lock display", e);
-		}
 		prefs.flush();
 	}
 
