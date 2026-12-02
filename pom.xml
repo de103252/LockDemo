@@ -9,8 +9,6 @@
 		<main.class>com.ibm.de103252.lockdemo.LockDemo</main.class>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-		<!-- PowerShell wrapper around Asciidoctor that must be installed on the build machine -->
-		<adoc2html.script>${user.home}/.local/bin/adoc2html.ps1</adoc2html.script>
 	</properties>
 	<build>
 		<plugins>
@@ -62,40 +60,62 @@
 				</executions>
 
 			</plugin>
-			<plugin>
-				<groupId>org.codehaus.mojo</groupId>
-				<artifactId>exec-maven-plugin</artifactId>
-				<version>3.5.0</version>
-
-				<!-- Generates the online help (HTML) from USER_GUIDE.adoc into src/main/resources/help
-					before the resources are processed, so that it is on the class path (IDE and tests)
-					and is packaged into the jar as /help/USER_GUIDE.html. The screenshots are
-					embedded into the HTML (:data-uri:). The generated file is ignored by git. -->
-				<executions>
-					<execution>
-						<id>generate-help</id>
-						<phase>generate-resources</phase>
-						<goals>
-							<goal>exec</goal>
-						</goals>
-						<configuration>
-							<executable>powershell.exe</executable>
-							<arguments>
-								<argument>-NoProfile</argument>
-								<argument>-ExecutionPolicy</argument>
-								<argument>Bypass</argument>
-								<argument>-File</argument>
-								<argument>${adoc2html.script}</argument>
-								<argument>USER_GUIDE.adoc</argument>
-								<argument>--destination-dir</argument>
-								<argument>${project.basedir}/src/main/resources/help</argument>
-							</arguments>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Generates the online help (HTML) from USER_GUIDE.adoc into src/main/resources/help
+			before the resources are processed, so that it is on the class path (IDE and tests)
+			and is packaged into the jar as /help/USER_GUIDE.html. The screenshots are embedded
+			into the HTML (:data-uri:). The generated file is ignored by git.
+
+			The profile needs the PowerShell wrapper around Asciidoctor and is therefore active
+			only if the wrapper is installed at ${user.home}/.local/bin/adoc2html.ps1. Without it
+			the build still succeeds, but the jar contains no help.
+			Force it with -Phelp (fails if the wrapper is missing), disable it with -P !help. -->
+		<profile>
+			<id>help</id>
+			<activation>
+				<file>
+					<exists>${user.home}/.local/bin/adoc2html.ps1</exists>
+				</file>
+			</activation>
+			<properties>
+				<adoc2html.script>${user.home}/.local/bin/adoc2html.ps1</adoc2html.script>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.codehaus.mojo</groupId>
+						<artifactId>exec-maven-plugin</artifactId>
+						<version>3.5.0</version>
+						<executions>
+							<execution>
+								<id>generate-help</id>
+								<phase>generate-resources</phase>
+								<goals>
+									<goal>exec</goal>
+								</goals>
+								<configuration>
+									<executable>powershell.exe</executable>
+									<arguments>
+										<argument>-NoProfile</argument>
+										<argument>-ExecutionPolicy</argument>
+										<argument>Bypass</argument>
+										<argument>-File</argument>
+										<argument>${adoc2html.script}</argument>
+										<argument>USER_GUIDE.adoc</argument>
+										<argument>--destination-dir</argument>
+										<argument>${project.basedir}/src/main/resources/help</argument>
+									</arguments>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 	<dependencies>
 		<dependency>
 			<groupId>org.apache.derby</groupId>
