@@ -31,7 +31,7 @@ import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 import static java.awt.event.KeyEvent.*;
 
 public class LockDemo {
-	private static final String LOCKDEMO_VERSION = "3.0";
+	private static final String LOCKDEMO_VERSION = "3.3";
 
 	private static final Logger LOGGER;
 
