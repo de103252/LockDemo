@@ -41,7 +41,11 @@ import javax.swing.SwingUtilities;
 import javax.swing.border.EtchedBorder;
 import javax.swing.event.CaretEvent;
 import javax.swing.event.CaretListener;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultHighlighter;
 
 import org.fife.ui.autocomplete.AutoCompletion;
 import org.fife.ui.autocomplete.BasicCompletion;
@@ -81,6 +85,8 @@ public class SqlPanel extends JPanel {
 	private static final String PREF_NODE_NAME = LockDemo.class.getName();
 	private static final String PREF_LAST_USED_URL = "lastUsedUrl";
 	private static final String PREF_URL_PREFIX = "url.";
+	/** Opacity of the tint that marks the statement to execute next. */
+	private static final int EXECUTE_TARGET_ALPHA = 30;
 
 	// Status colors
 	private static final Color COLOR_DISCONNECTED = Color.GRAY;
@@ -117,6 +123,8 @@ public class SqlPanel extends JPanel {
 	private JComboBox<IsolationLevel> isolationLevelComboBox;
 	private JLabel statusLabel;
 	private AutoCompletion autoCompletion;
+	/** The highlight of the statement that Execute runs next; null if there is none. */
+	private Object executeTargetHighlight;
 
 	// Actions
 	private Action executeAction;
@@ -599,9 +607,67 @@ public class SqlPanel extends JPanel {
 		sqlEditor.addCaretListener(new CaretListener() {
 			@Override
 			public void caretUpdate(CaretEvent e) {
-				executeAction.setEnabled(executor.isConnected() && hasSqlToExecute());
+				refreshExecuteTarget();
 			}
 		});
+		// Editing text after the caret changes the statement without moving the caret.
+		// The highlighter must not be changed while the document notifies it.
+		sqlEditor.getDocument().addDocumentListener(new DocumentListener() {
+			@Override
+			public void insertUpdate(DocumentEvent e) {
+				SwingUtilities.invokeLater(SqlPanel.this::refreshExecuteTarget);
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e) {
+				SwingUtilities.invokeLater(SqlPanel.this::refreshExecuteTarget);
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e) {
+				// attributes only
+			}
+		});
+	}
+
+	/**
+	 * Enable Execute if there is something to run, and mark the statement that it
+	 * runs if nothing is selected.
+	 */
+	private void refreshExecuteTarget() {
+		String text = sqlEditor.getText();
+		boolean selected = isNotBlank(getSelectedSQLStatement());
+		ScriptManager.StatementSpan target = selected ? null
+				: ScriptManager.statementAt(text, sqlEditor.getCaretPosition());
+		executeAction.setEnabled(executor.isConnected() && (selected || target != null));
+		highlightExecuteTarget(target);
+	}
+
+	/**
+	 * Marks the statement with a translucent tint of the editor's text color, which
+	 * stands out from the background of any color scheme. The color is read when
+	 * painting, so a scheme change applies at once.
+	 */
+	private void highlightExecuteTarget(ScriptManager.StatementSpan target) {
+		if (executeTargetHighlight != null) {
+			sqlEditor.getHighlighter().removeHighlight(executeTargetHighlight);
+			executeTargetHighlight = null;
+		}
+		if (target == null) {
+			return;
+		}
+		try {
+			executeTargetHighlight = sqlEditor.getHighlighter().addHighlight(target.start(), target.end(),
+					new DefaultHighlighter.DefaultHighlightPainter(null) {
+						@Override
+						public Color getColor() {
+							Color fg = sqlEditor.getForeground();
+							return new Color(fg.getRed(), fg.getGreen(), fg.getBlue(), EXECUTE_TARGET_ALPHA);
+						}
+					});
+		} catch (BadLocationException e) {
+			LOGGER.log(Level.FINE, "Cannot mark the statement to execute", e);
+		}
 	}
 
 	/**
