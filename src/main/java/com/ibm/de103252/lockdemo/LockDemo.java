@@ -31,6 +31,8 @@ import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 import static java.awt.event.KeyEvent.*;
 
 public class LockDemo {
+	private static final String LOCKDEMO_VERSION = "3.0";
+
 	private static final Logger LOGGER;
 
 	private static final String PREF_LOOK_AND_FEEL = "lookAndFeel";
@@ -587,7 +589,7 @@ public class LockDemo {
 
 	static String getVersion() {
 		String version = LockDemo.class.getPackage() != null ? LockDemo.class.getPackage().getImplementationVersion() : null;
-		return version != null ? version : "3.0";
+		return version != null ? version : LOCKDEMO_VERSION;
 	}
 
 	static String getAboutMessage() {
