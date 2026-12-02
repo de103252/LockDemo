@@ -3,7 +3,9 @@
 :toclevels: 3
 :sectnums:
 :experimental:
-:icons: font
+:imagesdir: src/main/resources/help/images
+:data-uri:
+:webfonts!:
 :source-highlighter: rouge
 :revdate: November 2026
 :description: User's guide for LockDemo, a tool for demonstrating database locking with Apache Derby, H2 and Db2 for z/OS.
@@ -120,7 +122,7 @@ You can always type or paste any JDBC URL into the editable drop-down.
 The LockDemo window has three main sections: the two SQL panels at the top, and the lock display at the bottom.
 The divider between the SQL panels and the lock display can be dragged.
 
-image::src/main/resources/GUI.png[The LockDemo main window with the left and right SQL panels above the lock display,width=719]
+image::GUI.png[The LockDemo main window with the left and right SQL panels above the lock display,width=719]
 
 === SQL panel components
 
@@ -1281,7 +1283,7 @@ Not through the user interface. It is a constant in the source code.
 === Usage questions
 
 *How do I create a deadlock?*::
-See Scenario 3 in the separate link:LOCKING_SCENARIOS.adoc[Locking scenarios] document.
+See Scenario 3 in the separate "Locking scenarios" document (`LOCKING_SCENARIOS.adoc` in the project).
 
 *What is the best isolation level for testing?*::
 Start with Read committed, then try the others.
