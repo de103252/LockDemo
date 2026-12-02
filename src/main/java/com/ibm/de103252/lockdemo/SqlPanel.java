@@ -13,6 +13,7 @@ import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.BackingStoreException;
@@ -837,17 +838,61 @@ public class SqlPanel extends JPanel {
 	}
 
 	/**
+	 * Let the user choose one of the example scripts packaged in the jar and load it
+	 * into the editor.
+	 */
+	public void openResourceScript() {
+		if (!checkUnsavedChanges("opening a new file")) {
+			return;
+		}
+
+		List<String> names;
+		try {
+			names = ScriptManager.listResources();
+		} catch (IOException e) {
+			showErrorDialog(String.format("Error listing the example scripts: %s", e.getMessage()));
+			LOGGER.log(Level.SEVERE, "Failed to list the packaged scripts", e);
+			return;
+		}
+		if (names.isEmpty()) {
+			showInfoDialog("There are no example scripts.");
+			return;
+		}
+
+		Object choice = JOptionPane.showInputDialog(this, "Choose an example script:", "Open Example Script",
+				JOptionPane.QUESTION_MESSAGE, null, names.toArray(), names.get(0));
+		if (choice != null) {
+			loadScriptResource(choice.toString());
+		}
+	}
+
+	/**
+	 * Load a packaged script into the editor.
+	 */
+	private void loadScriptResource(String name) {
+		try {
+			setEditorText(scriptManager.loadResource(name));
+		} catch (IOException e) {
+			showErrorDialog(String.format("Error loading script: %s", e.getMessage()));
+			LOGGER.log(Level.SEVERE, String.format("Failed to load packaged script: %s", name), e);
+		}
+	}
+
+	/**
 	 * Load a script file into the editor.
 	 */
 	private void loadScriptFile(File file) {
 		try {
-			String content = scriptManager.loadScript(file);
-			sqlEditor.setText(content);
-			sqlEditor.setCaretPosition(0);
+			setEditorText(scriptManager.loadScript(file));
 		} catch (IOException e) {
 			showErrorDialog(String.format("Error loading script: %s", e.getMessage()));
 			LOGGER.log(Level.SEVERE, String.format("Failed to load script file: %s", file), e);
 		}
+	}
+
+	private void setEditorText(String content) {
+		sqlEditor.setText(content);
+		sqlEditor.setCaretPosition(0);
 	}
 
 	/**

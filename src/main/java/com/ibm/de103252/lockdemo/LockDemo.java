@@ -464,6 +464,10 @@ public class LockDemo {
 		openItem.addActionListener(e -> sqlPanel.openScript());
 		fileMenu.add(openItem);
 
+		JMenuItem openExampleItem = new JMenuItem("Open Example...");
+		openExampleItem.addActionListener(e -> sqlPanel.openResourceScript());
+		fileMenu.add(openExampleItem);
+
 		JMenuItem saveItem = new JMenuItem("Save");
 		saveItem.setAccelerator(KeyStroke.getKeyStroke(VK_S, vk_mask));
 		saveItem.addActionListener(e -> sqlPanel.saveScript());

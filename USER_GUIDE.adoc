@@ -184,8 +184,8 @@ NOTE: There is no color legend in the window. The colors are explained in <<colo
 |===
 |Menu |Items
 
-|*File (Left)* (kbd:[Alt+L]) |New (kbd:[Ctrl+N]), Open... (kbd:[Ctrl+O]), Save (kbd:[Ctrl+S]), Save As... (kbd:[Ctrl+Shift+S]), Exit
-|*File (Right)* (kbd:[Alt+R]) |New (kbd:[Ctrl+Alt+N]), Open... (kbd:[Ctrl+Alt+O]), Save (kbd:[Ctrl+Alt+S]), Save As... (kbd:[Ctrl+Alt+Shift+S]), Exit
+|*File (Left)* (kbd:[Alt+L]) |New (kbd:[Ctrl+N]), Open... (kbd:[Ctrl+O]), Open Example..., Save (kbd:[Ctrl+S]), Save As... (kbd:[Ctrl+Shift+S]), Exit
+|*File (Right)* (kbd:[Alt+R]) |New (kbd:[Ctrl+Alt+N]), Open... (kbd:[Ctrl+Alt+O]), Open Example..., Save (kbd:[Ctrl+Alt+S]), Save As... (kbd:[Ctrl+Alt+Shift+S]), Exit
 |*Theme* (kbd:[Alt+T]) |One entry per installed look and feel, see <<themes>>
 |===
 
@@ -488,7 +488,7 @@ Write/write conflicts and deadlocks do.
 Both panels must use the same credentials.
 * H2 has no `WITH UR/CS/RS/RR` clause. Use the *Isolation* drop-down.
 * The default `LOCK_TIMEOUT` of H2 is two seconds. The default URL sets 60000 ms, which is similar to Derby's default, so blocked statements stay visible long enough to observe them.
-* Example scripts are in `Scripts/H2`.
+* Example scripts are in `scripts/H2`. Open them with *File > Open Example...*.
 
 === Real-time updates
 
@@ -571,15 +571,15 @@ Save your scripts before you exit.
 
 ==== Sample scripts
 
-The `Scripts` directory contains scenarios that you can open with *File > Open...*:
+The scenarios are packaged in the application jar (source: `src/main/resources/scripts`). Open them with *File > Open Example...*, which lists them in a dialog. The script has no file, so *Save* asks for a file name.
 
 [cols="1,3"]
 |===
 |Directory |Content
 
-|`Scripts/Derby` |`00 Setup.sql` creates the sample tables `dept` and `emp`. `01 Demo.sql` contains exercises for isolation levels, deadlocks and lock escalation (comments in German). `03 Persons.sql` inserts rows into a `person` table for the lock escalation demo.
-|`Scripts/H2` |`00 Setup.sql` creates the same HR sample tables with fewer rows. `01 Demo.sql` contains a dirty-read, a write/write conflict and a deadlock scenario that are valid on H2.
-|`Scripts/Db2` |Sample scripts for Db2 for z/OS.
+|`scripts/Derby` |`00 Setup.sql` creates the sample tables `dept` and `emp`. `01 Demo.sql` contains exercises for isolation levels, deadlocks and lock escalation (comments in German). `03 Persons.sql` inserts rows into a `person` table for the lock escalation demo.
+|`scripts/H2` |`00 Setup.sql` creates the same HR sample tables with fewer rows. `01 Demo.sql` contains a dirty-read, a write/write conflict and a deadlock scenario that are valid on H2.
+|`scripts/Db2` |Sample scripts for Db2 for z/OS.
 |===
 
 Run the `00 Setup.sql` of your database once, then commit.
@@ -731,7 +731,7 @@ LockDemo shows the error in that panel's result area and rolls its transaction b
 Afterwards the locks of the victim disappear.
 
 TIP: On Derby you can use `SELECT` instead of `UPDATE` in steps 3 and 4, because readers take shared locks.
-That variant is in `Scripts/Derby/01 Demo.sql`.
+That variant is in `scripts/Derby/01 Demo.sql`.
 On H2 only the `UPDATE` variant deadlocks.
 
 === Scenario 4: Repeatable Read and range locks
@@ -767,7 +767,7 @@ No phantom row appeared in the left transaction.
 
 *Objective:* observe when many row locks turn into one table lock (Derby).
 
-*Setup:* a table with many rows, for example the `person` table that `Scripts/Derby/03 Persons.sql` fills.
+*Setup:* a table with many rows, for example the `person` table that `scripts/Derby/03 Persons.sql` fills.
 
 *Left panel:*
 
@@ -1476,7 +1476,7 @@ No. It is designed to help you understand lock behavior.
 === Getting help
 
 * *Documentation*: this guide and `README.adoc`
-* *Script examples*: the `Scripts` directory
+* *Script examples*: the `scripts` resource directory
 * *Issue tracker*: report bugs and request features in the project repository
 
 === Additional resources

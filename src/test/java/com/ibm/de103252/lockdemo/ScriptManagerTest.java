@@ -1,8 +1,12 @@
 package com.ibm.de103252.lockdemo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -57,5 +61,27 @@ class ScriptManagerTest {
 	void slashStarSlashDoesNotCloseTheComment() {
 		assertEquals(List.of("select /*/ ; */ 1", "select 2"),
 				ScriptManager.parseStatements("select /*/ ; */ 1; select 2"));
+	}
+
+	@Test
+	void listsThePackagedScripts() throws IOException {
+		List<String> names = ScriptManager.listResources();
+		assertTrue(names.contains("H2/00 Setup.sql"), names.toString());
+		assertTrue(names.contains("Derby/01 Demo.sql"), names.toString());
+		assertEquals(names.stream().sorted().toList(), names);
+	}
+
+	@Test
+	void loadsAPackagedScriptWithoutAFile() throws IOException {
+		ScriptManager manager = new ScriptManager();
+		String content = manager.loadResource("H2/00 Setup.sql");
+		assertFalse(content.isBlank());
+		assertNull(manager.getCurrentFile());
+		assertFalse(manager.isModified(content));
+	}
+
+	@Test
+	void missingPackagedScriptIsAnError() {
+		assertThrows(IOException.class, () -> new ScriptManager().loadResource("nope.sql"));
 	}
 }
