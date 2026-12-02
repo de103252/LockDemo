@@ -66,6 +66,53 @@ class ScriptManagerTest {
 				ScriptManager.parseStatements("select /*/ ; */ 1; select 2"));
 	}
 
+	private static String statementAt(String script, int caret) {
+		ScriptManager.StatementSpan span = ScriptManager.statementAt(script, caret);
+		return span == null ? null : span.text(script);
+	}
+
+	@Test
+	void statementAtTheCaretIsTheOneThatContainsIt() {
+		String script = "select 1;\nselect\n  2;\nselect 3";
+		assertEquals("select 1", statementAt(script, 0));
+		assertEquals("select 1", statementAt(script, 5));
+		assertEquals("select\n  2", statementAt(script, script.indexOf("  2")));
+		assertEquals("select 3", statementAt(script, script.length()));
+	}
+
+	@Test
+	void statementAtBetweenStatementsIsTheNextOne() {
+		String script = "select 1;\n\n-- two\nselect 2;";
+		assertEquals("-- two\nselect 2", statementAt(script, 10));
+		// Right behind the semicolon is still the first statement
+		assertEquals("select 1", statementAt(script, 9));
+	}
+
+	@Test
+	void statementAtIgnoresCommentsAfterTheLastStatement() {
+		String script = "select 1;\n-- the end\n";
+		assertEquals("select 1", statementAt(script, 3));
+		assertNull(statementAt(script, 10));
+		assertNull(statementAt("  ", 1));
+		assertNull(statementAt(null, 0));
+	}
+
+	@Test
+	void statementAtKeepsBlocksTogether() {
+		String proc = "create procedure p() begin select 1; select 2; end";
+		String script = "select 0;\n" + proc + ";\nselect 3;";
+		assertEquals(proc, statementAt(script, script.indexOf("select 2")));
+	}
+
+	@Test
+	void nextStatementStartSkipsToTheFollowingStatement() {
+		String script = "select 1;\n\nselect 2;\n-- end";
+		ScriptManager.StatementSpan first = ScriptManager.statementAt(script, 0);
+		assertEquals(script.indexOf("select 2"), ScriptManager.nextStatementStart(script, first));
+		ScriptManager.StatementSpan last = ScriptManager.statementAt(script, script.indexOf("select 2"));
+		assertEquals(script.length(), ScriptManager.nextStatementStart(script, last));
+	}
+
 	@Test
 	void extractsThePackagedScripts() throws IOException {
 		Path dir = ScriptManager.extractResources();

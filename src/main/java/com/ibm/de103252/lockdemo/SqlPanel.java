@@ -316,11 +316,25 @@ public class SqlPanel extends JPanel {
 			public void actionPerformed(ActionEvent e) {
 				IsolationLevel selectedIsolation = getSelectedIsolationLevel();
 				String sql = getSelectedSQLStatement();
+				int caretAfter = -1;
+				if (!isNotBlank(sql)) {
+					// Nothing is selected: run the statement at the caret and move the
+					// caret to the start of the next one.
+					ScriptManager.StatementSpan span = ScriptManager.statementAt(sqlEditor.getText(),
+							sqlEditor.getCaretPosition());
+					if (span != null) {
+						sql = span.text(sqlEditor.getText());
+						caretAfter = ScriptManager.nextStatementStart(sqlEditor.getText(), span);
+					}
+				}
 
 				if (selectedIsolation == null || sql == null) {
 					return;
 				}
 
+				if (caretAfter >= 0) {
+					sqlEditor.setCaretPosition(caretAfter);
+				}
 				logAction("Run SQL statement in isolation level %s:%n%s", selectedIsolation, sql);
 				executor.setIsolationLevel(selectedIsolation.getIsolation());
 				// The controls are updated by the executor's events. Updating them here
@@ -521,7 +535,8 @@ public class SqlPanel extends JPanel {
 
 		// Add buttons with mnemonics
 		panel.add(new JLabel(isLeftPanel ? "Alt-1 … Alt-5" : "Alt-6 … Alt-0"));
-		panel.add(createButton(executeAction, "Execute selected SQL statement",
+		panel.add(createButton(executeAction,
+				"Execute the selected SQL, or the statement at the cursor if nothing is selected",
 				isLeftPanel ? KeyEvent.VK_1 : KeyEvent.VK_6));
 		panel.add(createButton(nextAction, "Move result set to next row", isLeftPanel ? KeyEvent.VK_2 : KeyEvent.VK_7));
 		panel.add(createButton(commitAction, "Commit the current transaction",
@@ -584,8 +599,7 @@ public class SqlPanel extends JPanel {
 		sqlEditor.addCaretListener(new CaretListener() {
 			@Override
 			public void caretUpdate(CaretEvent e) {
-				boolean hasSelection = isNotBlank(getSelectedSQLStatement());
-				executeAction.setEnabled(executor.isConnected() && hasSelection);
+				executeAction.setEnabled(executor.isConnected() && hasSqlToExecute());
 			}
 		});
 	}
@@ -740,6 +754,15 @@ public class SqlPanel extends JPanel {
 	 */
 	private String getSelectedSQLStatement() {
 		return sqlEditor.getSelectedText();
+	}
+
+	/**
+	 * Whether Execute has something to run: selected text, or else a statement at or
+	 * after the caret.
+	 */
+	private boolean hasSqlToExecute() {
+		return isNotBlank(getSelectedSQLStatement())
+				|| ScriptManager.statementAt(sqlEditor.getText(), sqlEditor.getCaretPosition()) != null;
 	}
 
 	/**
@@ -1118,7 +1141,7 @@ public class SqlPanel extends JPanel {
 
 		nextAction.setEnabled(executor.isResultSetOpen());
 		updateAction.setEnabled(executor.isResultSetPositioned());
-		executeAction.setEnabled(isNotBlank(getSelectedSQLStatement()));
+		executeAction.setEnabled(hasSqlToExecute());
 		commitAction.setEnabled(true);
 		rollbackAction.setEnabled(true);
 		connectAction.setEnabled(true);
@@ -1138,7 +1161,7 @@ public class SqlPanel extends JPanel {
 		rollbackAction.setEnabled(false);
 		nextAction.setEnabled(false);
 		updateAction.setEnabled(false);
-		executeAction.setEnabled(isNotBlank(getSelectedSQLStatement()));
+		executeAction.setEnabled(hasSqlToExecute());
 
 		IsolationLevel level = executor.getIsolationLevel();
 		if (level != null) {

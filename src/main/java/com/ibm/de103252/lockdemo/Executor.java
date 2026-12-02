@@ -337,7 +337,7 @@ public class Executor {
 		List<String> statements = ScriptManager.parseStatements(sqls);
 		for (int i = 0; i < statements.size(); i++) {
 			String sql = statements.get(i);
-			if (!isCommentOnly(sql) && !executeOne(sql)) {
+			if (!ScriptManager.isCommentOnly(sql) && !executeOne(sql)) {
 				// The transaction was rolled back: later statements would run in a new one
 				if (i < statements.size() - 1) {
 					appendToResult("-- Script stopped after the error");
@@ -345,14 +345,6 @@ public class Executor {
 				return;
 			}
 		}
-	}
-
-	/**
-	 * Whether the text contains nothing but comments and blanks, for example the
-	 * comment after the last semicolon of a script.
-	 */
-	private static boolean isCommentOnly(String sql) {
-		return sql.replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "").isBlank();
 	}
 
 	/**
