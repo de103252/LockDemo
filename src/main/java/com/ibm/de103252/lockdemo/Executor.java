@@ -160,6 +160,9 @@ public class Executor {
 
 	private volatile boolean resultSetPositioned;
 
+	/** Whether {@link #execute0} is between statements; the executor thread sets it. */
+	private volatile boolean scriptRunning;
+
 	private volatile PreparedStatement stmt;
 
 	private volatile String url;
@@ -335,14 +338,32 @@ public class Executor {
 
 	private void execute0(String sqls) {
 		List<String> statements = ScriptManager.parseStatements(sqls);
-		for (int i = 0; i < statements.size(); i++) {
-			String sql = statements.get(i);
-			if (!ScriptManager.isCommentOnly(sql) && !executeOne(sql)) {
-				// The transaction was rolled back: later statements would run in a new one
-				if (i < statements.size() - 1) {
-					appendToResult("-- Script stopped after the error");
+		scriptRunning = true;
+		try {
+			for (int i = 0; i < statements.size(); i++) {
+				String sql = statements.get(i);
+				if (ScriptManager.isCommentOnly(sql)) {
+					continue;
 				}
-				return;
+				// The previous statement ends here, and with it its result set
+				closeResultSet();
+				closeStatement();
+				// The old value is null so that the event is fired even for the same index
+				pcs.firePropertyChange("statementIndex", null, i);
+				if (!executeOne(sql)) {
+					// The transaction was rolled back: later statements would run in a new one
+					if (i < statements.size() - 1) {
+						appendToResult("-- Script stopped after the error");
+					}
+					return;
+				}
+			}
+		} finally {
+			scriptRunning = false;
+			// A statement with an open result set stays active until the result set
+			// is closed, see setResultSet.
+			if (resultSet == null) {
+				pcs.firePropertyChange("statementIndex", null, -1);
 			}
 		}
 	}
@@ -565,7 +586,11 @@ public class Executor {
 	}
 
 	public void setResultSet(ResultSet resultSet) {
+		boolean closed = this.resultSet != null && resultSet == null;
 		pcs.firePropertyChange("resultSet", this.resultSet, this.resultSet = resultSet);
+		if (closed && !scriptRunning) {
+			pcs.firePropertyChange("statementIndex", null, -1);
+		}
 		resultSetPositioned = false;
 		if (getResultSet() != null) {
 			try {

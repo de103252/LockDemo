@@ -4,7 +4,7 @@
 	<modelVersion>4.0.0</modelVersion>
 	<groupId>LockDemo</groupId>
 	<artifactId>LockDemo</artifactId>
-	<version>3.0</version>
+	<version>3.3</version>
 	<properties>
 		<main.class>com.ibm.de103252.lockdemo.LockDemo</main.class>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -163,7 +163,7 @@
 			<!-- Same classes, but without the native libraries, which are only needed for
 				the FlatLaf window decorations. Avoids the JDK 24+ warning about
 				System.load. -->
-			<classifier>no-natives</classifier>
+			<!-- classifier>no-natives</classifier -->
 			<scope>compile</scope>
 		</dependency>
 

@@ -1,14 +1,20 @@
 package com.ibm.de103252.lockdemo;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Point;
+import java.awt.Polygon;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeEvent;
@@ -16,6 +22,7 @@ import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.BackingStoreException;
@@ -25,6 +32,7 @@ import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.ActionMap;
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.Icon;
 import javax.swing.InputMap;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -48,7 +56,6 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.text.BadLocationException;
-import javax.swing.text.DefaultHighlighter;
 
 import org.fife.ui.autocomplete.AutoCompletion;
 import org.fife.ui.autocomplete.BasicCompletion;
@@ -57,6 +64,8 @@ import org.fife.ui.autocomplete.DefaultCompletionProvider;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.folding.FoldParserManager;
+import org.fife.ui.rtextarea.Gutter;
+import org.fife.ui.rtextarea.GutterIconInfo;
 import org.fife.ui.rtextarea.RTextScrollPane;
 
 /**
@@ -88,8 +97,10 @@ public class SqlPanel extends JPanel {
 	private static final String PREF_NODE_NAME = LockDemo.class.getName();
 	private static final String PREF_LAST_USED_URL = "lastUsedUrl";
 	private static final String PREF_URL_PREFIX = "url.";
-	/** Opacity of the tint that marks the statement to execute next. */
-	private static final int EXECUTE_TARGET_ALPHA = 30;
+	/** Color of the arrow that marks the statement to execute next. */
+	private static final Color COLOR_NEXT_ARROW = new Color(0x3B82D4);
+	/** Color of the arrow that marks the statement that is running. */
+	private static final Color COLOR_RUNNING_ARROW = new Color(0xE8710A);
 	/** Rows above the statement to execute next that are kept in view. */
 	private static final int EXECUTE_TARGET_CONTEXT_ROWS = 3;
 
@@ -128,10 +139,18 @@ public class SqlPanel extends JPanel {
 	private JComboBox<IsolationLevel> isolationLevelComboBox;
 	private JLabel statusLabel;
 	private AutoCompletion autoCompletion;
-	/** The highlight of the statement that Execute runs next; null if there is none. */
-	private Object executeTargetHighlight;
+	/** The icon area next to the line numbers of the editor. */
+	private Gutter gutter;
+	/** The arrow at the statement that Execute runs next; null if there is none. */
+	private GutterIconInfo executeTargetIcon;
 	/** Where the highlighted statement starts; -1 if there is none. */
 	private int executeTargetStart = -1;
+	/** Whether the statement to execute next is to be scrolled into view when the execution ends. */
+	private boolean scrollAfterExecution;
+	/** The statements of the running script, positioned in the editor; empty if nothing runs. */
+	private List<ScriptManager.StatementSpan> executingSpans = List.of();
+	/** The arrow at the statement that is running; null if there is none. */
+	private GutterIconInfo executingIcon;
 
 	// Actions
 	private Action executeAction;
@@ -332,6 +351,7 @@ public class SqlPanel extends JPanel {
 				IsolationLevel selectedIsolation = getSelectedIsolationLevel();
 				String sql = getSelectedSQLStatement();
 				int caretAfter = -1;
+				int offset = sqlEditor.getSelectionStart();
 				if (!isNotBlank(sql)) {
 					// Nothing is selected: run the statement at the caret and move the
 					// caret to the start of the next one.
@@ -339,7 +359,9 @@ public class SqlPanel extends JPanel {
 							sqlEditor.getCaretPosition());
 					if (span != null) {
 						sql = span.text(sqlEditor.getText());
-						caretAfter = ScriptManager.nextStatementStart(sqlEditor.getText(), span);
+						offset = span.start();
+						caretAfter = ScriptManager.nextStatementStart(sqlEditor.getText(), span,
+								isLeftPanel ? ScriptManager.Side.LEFT : ScriptManager.Side.RIGHT);
 					}
 				}
 
@@ -347,6 +369,9 @@ public class SqlPanel extends JPanel {
 					return;
 				}
 
+				// Set before the caret moves: scrolling to the next statement waits for the
+				// end of the execution.
+				executingSpans = locateStatements(sql, offset);
 				if (caretAfter >= 0) {
 					sqlEditor.setCaretPosition(caretAfter);
 				}
@@ -519,6 +544,8 @@ public class SqlPanel extends JPanel {
 	private void addEditorAndResultPanel() {
 		RTextScrollPane editorScrollPane = new RTextScrollPane(sqlEditor);
 		editorScrollPane.setLineNumbersEnabled(true);
+		editorScrollPane.setIconRowHeaderEnabled(true);
+		gutter = editorScrollPane.getGutter();
 		editorScrollPane.setFoldIndicatorEnabled(true);
 		editorScrollPane.setMinimumSize(new Dimension(50, 50));
 
@@ -597,6 +624,8 @@ public class SqlPanel extends JPanel {
 			public void propertyChange(PropertyChangeEvent evt) {
 				if ("result".equals(evt.getPropertyName())) {
 					updateResultArea(evt.getOldValue(), evt.getNewValue());
+				} else if ("statementIndex".equals(evt.getPropertyName())) {
+					markExecutingStatement((int) evt.getNewValue());
 				} else if ("connected".equals(evt.getPropertyName()) && (boolean) evt.getNewValue()) {
 					// Connecting is asynchronous: only now is it known that it succeeded.
 					setupAutoCompletion();
@@ -647,20 +676,18 @@ public class SqlPanel extends JPanel {
 		ScriptManager.StatementSpan target = selected ? null
 				: ScriptManager.statementAt(text, sqlEditor.getCaretPosition());
 		executeAction.setEnabled(executor.isConnected() && (selected || target != null));
-		highlightExecuteTarget(target);
+		markExecuteTarget(target);
 	}
 
 	/**
-	 * Marks the statement with a translucent white tint on a dark editor background
-	 * and a black one on a light background, so that it stands out in any color
-	 * scheme. The editor's foreground cannot be used: RSyntaxTextArea colors the text
-	 * by token and leaves the component foreground at black, even in dark schemes. The
-	 * color is read when painting, so a scheme change applies at once.
+	 * Marks the statement that Execute runs next with an outlined arrow in the icon
+	 * area next to the line numbers. The icon follows the statement when the text is
+	 * edited.
 	 */
-	private void highlightExecuteTarget(ScriptManager.StatementSpan target) {
-		if (executeTargetHighlight != null) {
-			sqlEditor.getHighlighter().removeHighlight(executeTargetHighlight);
-			executeTargetHighlight = null;
+	private void markExecuteTarget(ScriptManager.StatementSpan target) {
+		if (executeTargetIcon != null) {
+			gutter.removeTrackingIcon(executeTargetIcon);
+			executeTargetIcon = null;
 		}
 		boolean moved = target != null && target.start() != executeTargetStart;
 		executeTargetStart = target == null ? -1 : target.start();
@@ -668,21 +695,109 @@ public class SqlPanel extends JPanel {
 			return;
 		}
 		try {
-			executeTargetHighlight = sqlEditor.getHighlighter().addHighlight(target.start(), target.end(),
-					new DefaultHighlighter.DefaultHighlightPainter(null) {
-						@Override
-						public Color getColor() {
-							Color bg = sqlEditor.getBackground();
-							boolean dark = (bg.getRed() * 299 + bg.getGreen() * 587 + bg.getBlue() * 114) / 1000 < 128;
-							int tint = dark ? 255 : 0;
-							return new Color(tint, tint, tint, EXECUTE_TARGET_ALPHA);
-						}
-					});
+			executeTargetIcon = gutter.addOffsetTrackingIcon(ScriptManager.codeStart(sqlEditor.getText(), target),
+					new ArrowIcon(COLOR_NEXT_ARROW, false), "Executes next");
 		} catch (BadLocationException e) {
 			LOGGER.log(Level.FINE, "Cannot mark the statement to execute", e);
 		}
 		if (moved) {
-			scrollToExecuteTarget(target);
+			if (executingSpans.isEmpty()) {
+				scrollToExecuteTarget(target);
+			} else {
+				// Scrolling away from the running statement would be distracting
+				scrollAfterExecution = true;
+			}
+		}
+	}
+
+	/**
+	 * Where the statements of the script that is about to run are in the editor.
+	 *
+	 * @param sql    the script, as the executor receives it
+	 * @param offset where the script starts in the editor
+	 */
+	private static List<ScriptManager.StatementSpan> locateStatements(String sql, int offset) {
+		// The start is where the code starts, because that is where the arrow goes
+		return ScriptManager.parseStatementSpans(sql).stream().map(s -> new ScriptManager.StatementSpan(
+				ScriptManager.codeStart(sql, s) + offset, s.end() + offset, s.limit() + offset)).toList();
+	}
+
+	/**
+	 * Marks the statement that is running with a filled arrow in the icon area.
+	 *
+	 * @param index the position of the statement in the running script, or -1 if the
+	 *              script has ended
+	 */
+	private void markExecutingStatement(int index) {
+		if (executingIcon != null) {
+			gutter.removeTrackingIcon(executingIcon);
+			executingIcon = null;
+		}
+		if (index < 0) {
+			executingSpans = List.of();
+			if (scrollAfterExecution) {
+				scrollAfterExecution = false;
+				ScriptManager.StatementSpan target = isNotBlank(getSelectedSQLStatement()) ? null
+						: ScriptManager.statementAt(sqlEditor.getText(), sqlEditor.getCaretPosition());
+				if (target != null) {
+					scrollToExecuteTarget(target);
+				}
+			}
+			return;
+		}
+		if (index >= executingSpans.size()) {
+			return;
+		}
+		ScriptManager.StatementSpan span = executingSpans.get(index);
+		try {
+			executingIcon = gutter.addOffsetTrackingIcon(span.start(), new ArrowIcon(COLOR_RUNNING_ARROW, true),
+					"Running");
+		} catch (BadLocationException e) {
+			LOGGER.log(Level.FINE, "Cannot mark the statement that is running", e);
+		}
+	}
+
+	/**
+		* A right-pointing triangle. The colors are fixed and saturated, so that the
+		* arrow can be seen on light and dark gutters alike.
+		*/
+	private static final class ArrowIcon implements Icon {
+		private static final int SIZE = 12;
+		private final Color color;
+		private final boolean filled;
+
+		ArrowIcon(Color color, boolean filled) {
+			this.color = color;
+			this.filled = filled;
+		}
+
+		@Override
+		public void paintIcon(Component c, Graphics g, int x, int y) {
+			Graphics2D g2 = (Graphics2D) g.create();
+			try {
+				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				g2.setColor(color);
+				Polygon triangle = new Polygon(new int[] { x + 2, x + 2, x + SIZE - 1 },
+						new int[] { y + 1, y + SIZE - 1, y + SIZE / 2 }, 3);
+				if (filled) {
+					g2.fillPolygon(triangle);
+				} else {
+					g2.setStroke(new BasicStroke(1.5f));
+					g2.drawPolygon(triangle);
+				}
+			} finally {
+				g2.dispose();
+			}
+		}
+
+		@Override
+		public int getIconWidth() {
+			return SIZE;
+		}
+
+		@Override
+		public int getIconHeight() {
+			return SIZE;
 		}
 	}
 

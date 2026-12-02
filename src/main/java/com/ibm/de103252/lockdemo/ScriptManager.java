@@ -217,6 +217,57 @@ public class ScriptManager {
         return sql.replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "").isBlank();
     }
 
+    /** The panel that a statement is meant for, see {@link #sideOf}. */
+    public enum Side {
+        LEFT, RIGHT
+    }
+
+    /**
+     * The panel that a statement is meant for: the last non-blank character of the
+     * block comment that precedes the statement on the same line decides, {@code L}
+     * for the left and {@code R} for the right panel. A comment such as "3 L" in
+     * block comment delimiters before the statement marks it for the left panel.
+     *
+     * @return the side, or null if the statement is not marked
+     */
+    public static Side sideOf(String script, StatementSpan span) {
+        int codeStart = codeStart(script, span);
+        int closeOfLast = -1;
+        int openOfLast = -1;
+        int i = span.start();
+        while (i < codeStart) {
+            if (script.startsWith("--", i)) {
+                int eol = script.indexOf('\n', i);
+                i = eol < 0 ? codeStart : eol + 1;
+            } else if (script.startsWith("/*", i)) {
+                int close = script.indexOf("*/", i + 2);
+                if (close < 0) {
+                    break;
+                }
+                openOfLast = i;
+                closeOfLast = close;
+                i = close + 2;
+            } else {
+                i++;
+            }
+        }
+        // Only a comment on the line of the statement counts
+        if (closeOfLast < 0 || script.substring(closeOfLast + 2, codeStart).indexOf('\n') >= 0) {
+            return null;
+        }
+        String text = script.substring(openOfLast + 2, closeOfLast).stripTrailing();
+        if (text.endsWith("L")) {
+            return Side.LEFT;
+        }
+        return text.endsWith("R") ? Side.RIGHT : null;
+    }
+
+    /** Whether the statement is marked for the other panel than the given one. */
+    private static boolean isForOtherSide(String script, StatementSpan span, Side side) {
+        Side marked = side == null ? null : sideOf(script, span);
+        return marked != null && marked != side;
+    }
+
     /**
      * The statement that the caret is on: the one that contains it, including its
      * semicolon, or the next one if the caret is between statements. Statements that
@@ -242,12 +293,39 @@ public class ScriptManager {
     }
 
     /**
-     * The offset where the statement after the given one starts, or the end of the
-     * script if there is none. Statements that consist of comments only are skipped.
+     * The offset of the first character of the statement that is neither blank nor
+     * part of a comment, or the end of the statement if it has only comments.
      */
-    public static int nextStatementStart(String script, StatementSpan span) {
+    public static int codeStart(String script, StatementSpan span) {
+        int i = span.start();
+        while (i < span.end()) {
+            char c = script.charAt(i);
+            if (Character.isWhitespace(c)) {
+                i++;
+            } else if (script.startsWith("--", i)) {
+                int eol = script.indexOf('\n', i);
+                i = eol < 0 ? span.end() : eol + 1;
+            } else if (script.startsWith("/*", i)) {
+                int close = script.indexOf("*/", i + 2);
+                i = close < 0 ? span.end() : close + 2;
+            } else {
+                return i;
+            }
+        }
+        return span.end();
+    }
+
+    /**
+     * The offset where the statement after the given one starts, or the end of the
+     * script if there is none. Statements that consist of comments only are skipped,
+     * and so are statements that are marked for the other panel.
+     *
+     * @param side the panel that asks, or null to consider every statement
+     */
+    public static int nextStatementStart(String script, StatementSpan span, Side side) {
         for (StatementSpan next : parseStatementSpans(script)) {
-            if (next.start() >= span.limit() && !isCommentOnly(next.text(script))) {
+            if (next.start() >= span.limit() && !isCommentOnly(next.text(script))
+                    && !isForOtherSide(script, next, side)) {
                 return next.start();
             }
         }

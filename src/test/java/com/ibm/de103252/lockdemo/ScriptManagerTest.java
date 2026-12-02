@@ -108,9 +108,64 @@ class ScriptManagerTest {
 	void nextStatementStartSkipsToTheFollowingStatement() {
 		String script = "select 1;\n\nselect 2;\n-- end";
 		ScriptManager.StatementSpan first = ScriptManager.statementAt(script, 0);
-		assertEquals(script.indexOf("select 2"), ScriptManager.nextStatementStart(script, first));
+		assertEquals(script.indexOf("select 2"), ScriptManager.nextStatementStart(script, first, null));
 		ScriptManager.StatementSpan last = ScriptManager.statementAt(script, script.indexOf("select 2"));
-		assertEquals(script.length(), ScriptManager.nextStatementStart(script, last));
+		assertEquals(script.length(), ScriptManager.nextStatementStart(script, last, null));
+	}
+
+	@Test
+	void nextStatementStartSkipsStatementsForTheOtherPanel() {
+		String script = "select 0;\n/* 1 L */ select 1;\n/* 2 R */ select 2;\n-- note\n/* L */ select 3;\nselect 4;";
+		ScriptManager.StatementSpan first = ScriptManager.statementAt(script, 0);
+		assertEquals(script.indexOf("/* 1 L */"),
+				ScriptManager.nextStatementStart(script, first, ScriptManager.Side.LEFT));
+		assertEquals(script.indexOf("/* 2 R */"),
+				ScriptManager.nextStatementStart(script, first, ScriptManager.Side.RIGHT));
+		ScriptManager.StatementSpan one = ScriptManager.statementAt(script, script.indexOf("/* 1 L */"));
+		assertEquals(script.indexOf("/* 2 R */"),
+				ScriptManager.nextStatementStart(script, one, ScriptManager.Side.RIGHT));
+		// The statement starts at the comment that precedes the marked one
+		ScriptManager.StatementSpan two = ScriptManager.statementAt(script, script.indexOf("/* 2 R */"));
+		assertEquals(script.indexOf("-- note"),
+				ScriptManager.nextStatementStart(script, two, ScriptManager.Side.LEFT));
+		assertEquals(script.indexOf("select 4"),
+				ScriptManager.nextStatementStart(script, two, ScriptManager.Side.RIGHT));
+		ScriptManager.StatementSpan three = ScriptManager.statementAt(script, script.indexOf("/* L */"));
+		assertEquals(script.indexOf("select 4"),
+				ScriptManager.nextStatementStart(script, three, ScriptManager.Side.RIGHT));
+		// The last statement is not marked, so it is for both panels
+		ScriptManager.StatementSpan four = ScriptManager.statementAt(script, script.indexOf("select 4"));
+		assertEquals(script.length(), ScriptManager.nextStatementStart(script, four, ScriptManager.Side.LEFT));
+	}
+
+	@Test
+	void sideOfIsTheLastNonBlankCharacterOfTheCommentOnTheSameLine() {
+		assertSide(ScriptManager.Side.LEFT, "/* 3 L */ select 1");
+		assertSide(ScriptManager.Side.LEFT, "/* L */select 1");
+		assertSide(ScriptManager.Side.LEFT, "/* some text L  */ select 1");
+		assertSide(ScriptManager.Side.RIGHT, "/* 4 R */ select 1");
+		assertSide(ScriptManager.Side.LEFT, "-- before\n/* R */ /* L */ select 1");
+		// Not marked: other last character, no comment, comment on another line
+		assertSide(null, "/* LR 1 */ select 1");
+		assertSide(null, "/* left */ select 1");
+		assertSide(null, "select 1 /* L */");
+		assertSide(null, "/* L */\nselect 1");
+		assertSide(null, "-- L\nselect 1");
+		assertSide(null, "/* L */ -- note\nselect 1");
+	}
+
+	private static void assertSide(ScriptManager.Side expected, String script) {
+		ScriptManager.StatementSpan span = ScriptManager.parseStatementSpans(script).get(0);
+		assertEquals(expected, ScriptManager.sideOf(script, span), script);
+	}
+
+	@Test
+	void codeStartSkipsLeadingComments() {
+		String script = "select 1;\n-- note\n/* more\n text */ -- again\n  select 2;";
+		ScriptManager.StatementSpan second = ScriptManager.statementAt(script, script.indexOf("-- note"));
+		assertEquals(script.indexOf("select 2"), ScriptManager.codeStart(script, second));
+		ScriptManager.StatementSpan first = ScriptManager.statementAt(script, 0);
+		assertEquals(0, ScriptManager.codeStart(script, first));
 	}
 
 	@Test
