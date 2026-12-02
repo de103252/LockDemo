@@ -7,6 +7,8 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeEvent;
@@ -35,13 +37,18 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JViewport;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EtchedBorder;
 import javax.swing.event.CaretEvent;
 import javax.swing.event.CaretListener;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultHighlighter;
 
 import org.fife.ui.autocomplete.AutoCompletion;
 import org.fife.ui.autocomplete.BasicCompletion;
@@ -81,6 +88,10 @@ public class SqlPanel extends JPanel {
 	private static final String PREF_NODE_NAME = LockDemo.class.getName();
 	private static final String PREF_LAST_USED_URL = "lastUsedUrl";
 	private static final String PREF_URL_PREFIX = "url.";
+	/** Opacity of the tint that marks the statement to execute next. */
+	private static final int EXECUTE_TARGET_ALPHA = 30;
+	/** Rows above the statement to execute next that are kept in view. */
+	private static final int EXECUTE_TARGET_CONTEXT_ROWS = 3;
 
 	// Status colors
 	private static final Color COLOR_DISCONNECTED = Color.GRAY;
@@ -117,6 +128,10 @@ public class SqlPanel extends JPanel {
 	private JComboBox<IsolationLevel> isolationLevelComboBox;
 	private JLabel statusLabel;
 	private AutoCompletion autoCompletion;
+	/** The highlight of the statement that Execute runs next; null if there is none. */
+	private Object executeTargetHighlight;
+	/** Where the highlighted statement starts; -1 if there is none. */
+	private int executeTargetStart = -1;
 
 	// Actions
 	private Action executeAction;
@@ -316,11 +331,25 @@ public class SqlPanel extends JPanel {
 			public void actionPerformed(ActionEvent e) {
 				IsolationLevel selectedIsolation = getSelectedIsolationLevel();
 				String sql = getSelectedSQLStatement();
+				int caretAfter = -1;
+				if (!isNotBlank(sql)) {
+					// Nothing is selected: run the statement at the caret and move the
+					// caret to the start of the next one.
+					ScriptManager.StatementSpan span = ScriptManager.statementAt(sqlEditor.getText(),
+							sqlEditor.getCaretPosition());
+					if (span != null) {
+						sql = span.text(sqlEditor.getText());
+						caretAfter = ScriptManager.nextStatementStart(sqlEditor.getText(), span);
+					}
+				}
 
 				if (selectedIsolation == null || sql == null) {
 					return;
 				}
 
+				if (caretAfter >= 0) {
+					sqlEditor.setCaretPosition(caretAfter);
+				}
 				logAction("Run SQL statement in isolation level %s:%n%s", selectedIsolation, sql);
 				executor.setIsolationLevel(selectedIsolation.getIsolation());
 				// The controls are updated by the executor's events. Updating them here
@@ -521,7 +550,8 @@ public class SqlPanel extends JPanel {
 
 		// Add buttons with mnemonics
 		panel.add(new JLabel(isLeftPanel ? "Alt-1 … Alt-5" : "Alt-6 … Alt-0"));
-		panel.add(createButton(executeAction, "Execute selected SQL statement",
+		panel.add(createButton(executeAction,
+				"Execute the selected SQL, or the statement at the cursor if nothing is selected",
 				isLeftPanel ? KeyEvent.VK_1 : KeyEvent.VK_6));
 		panel.add(createButton(nextAction, "Move result set to next row", isLeftPanel ? KeyEvent.VK_2 : KeyEvent.VK_7));
 		panel.add(createButton(commitAction, "Commit the current transaction",
@@ -584,10 +614,101 @@ public class SqlPanel extends JPanel {
 		sqlEditor.addCaretListener(new CaretListener() {
 			@Override
 			public void caretUpdate(CaretEvent e) {
-				boolean hasSelection = isNotBlank(getSelectedSQLStatement());
-				executeAction.setEnabled(executor.isConnected() && hasSelection);
+				refreshExecuteTarget();
 			}
 		});
+		// Editing text after the caret changes the statement without moving the caret.
+		// The highlighter must not be changed while the document notifies it.
+		sqlEditor.getDocument().addDocumentListener(new DocumentListener() {
+			@Override
+			public void insertUpdate(DocumentEvent e) {
+				SwingUtilities.invokeLater(SqlPanel.this::refreshExecuteTarget);
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e) {
+				SwingUtilities.invokeLater(SqlPanel.this::refreshExecuteTarget);
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e) {
+				// attributes only
+			}
+		});
+	}
+
+	/**
+	 * Enable Execute if there is something to run, and mark the statement that it
+	 * runs if nothing is selected.
+	 */
+	private void refreshExecuteTarget() {
+		String text = sqlEditor.getText();
+		boolean selected = isNotBlank(getSelectedSQLStatement());
+		ScriptManager.StatementSpan target = selected ? null
+				: ScriptManager.statementAt(text, sqlEditor.getCaretPosition());
+		executeAction.setEnabled(executor.isConnected() && (selected || target != null));
+		highlightExecuteTarget(target);
+	}
+
+	/**
+	 * Marks the statement with a translucent white tint on a dark editor background
+	 * and a black one on a light background, so that it stands out in any color
+	 * scheme. The editor's foreground cannot be used: RSyntaxTextArea colors the text
+	 * by token and leaves the component foreground at black, even in dark schemes. The
+	 * color is read when painting, so a scheme change applies at once.
+	 */
+	private void highlightExecuteTarget(ScriptManager.StatementSpan target) {
+		if (executeTargetHighlight != null) {
+			sqlEditor.getHighlighter().removeHighlight(executeTargetHighlight);
+			executeTargetHighlight = null;
+		}
+		boolean moved = target != null && target.start() != executeTargetStart;
+		executeTargetStart = target == null ? -1 : target.start();
+		if (target == null) {
+			return;
+		}
+		try {
+			executeTargetHighlight = sqlEditor.getHighlighter().addHighlight(target.start(), target.end(),
+					new DefaultHighlighter.DefaultHighlightPainter(null) {
+						@Override
+						public Color getColor() {
+							Color bg = sqlEditor.getBackground();
+							boolean dark = (bg.getRed() * 299 + bg.getGreen() * 587 + bg.getBlue() * 114) / 1000 < 128;
+							int tint = dark ? 255 : 0;
+							return new Color(tint, tint, tint, EXECUTE_TARGET_ALPHA);
+						}
+					});
+		} catch (BadLocationException e) {
+			LOGGER.log(Level.FINE, "Cannot mark the statement to execute", e);
+		}
+		if (moved) {
+			scrollToExecuteTarget(target);
+		}
+	}
+
+	/**
+		* Scrolls the statement into view, with a few rows above it for context. Nothing
+		* happens if the statement and those rows are visible already, so that clicking
+		* into a statement does not make the text jump. A statement that is taller than
+		* the view is shown from its first row.
+		*/
+	private void scrollToExecuteTarget(ScriptManager.StatementSpan target) {
+		if (!(sqlEditor.getParent() instanceof JViewport viewport) || viewport.getHeight() <= 0) {
+			return;
+		}
+		try {
+			Rectangle first = sqlEditor.modelToView2D(target.start()).getBounds();
+			Rectangle last = sqlEditor.modelToView2D(Math.max(target.start(), target.end() - 1)).getBounds();
+			int top = Math.max(0, first.y - EXECUTE_TARGET_CONTEXT_ROWS * first.height);
+			int bottom = Math.min(last.y + last.height, top + viewport.getHeight());
+			Rectangle visible = viewport.getViewRect();
+			if (top < visible.y || bottom > visible.y + visible.height) {
+				int maxY = Math.max(0, sqlEditor.getHeight() - viewport.getHeight());
+				viewport.setViewPosition(new Point(visible.x, Math.min(top, maxY)));
+			}
+		} catch (BadLocationException e) {
+			LOGGER.log(Level.FINE, "Cannot scroll to the statement to execute", e);
+		}
 	}
 
 	/**
@@ -740,6 +861,15 @@ public class SqlPanel extends JPanel {
 	 */
 	private String getSelectedSQLStatement() {
 		return sqlEditor.getSelectedText();
+	}
+
+	/**
+	 * Whether Execute has something to run: selected text, or else a statement at or
+	 * after the caret.
+	 */
+	private boolean hasSqlToExecute() {
+		return isNotBlank(getSelectedSQLStatement())
+				|| ScriptManager.statementAt(sqlEditor.getText(), sqlEditor.getCaretPosition()) != null;
 	}
 
 	/**
@@ -1118,7 +1248,7 @@ public class SqlPanel extends JPanel {
 
 		nextAction.setEnabled(executor.isResultSetOpen());
 		updateAction.setEnabled(executor.isResultSetPositioned());
-		executeAction.setEnabled(isNotBlank(getSelectedSQLStatement()));
+		executeAction.setEnabled(hasSqlToExecute());
 		commitAction.setEnabled(true);
 		rollbackAction.setEnabled(true);
 		connectAction.setEnabled(true);
@@ -1138,7 +1268,7 @@ public class SqlPanel extends JPanel {
 		rollbackAction.setEnabled(false);
 		nextAction.setEnabled(false);
 		updateAction.setEnabled(false);
-		executeAction.setEnabled(isNotBlank(getSelectedSQLStatement()));
+		executeAction.setEnabled(hasSqlToExecute());
 
 		IsolationLevel level = executor.getIsolationLevel();
 		if (level != null) {

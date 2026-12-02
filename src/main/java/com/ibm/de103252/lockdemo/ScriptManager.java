@@ -187,11 +187,87 @@ public class ScriptManager {
      * @return List of individual SQL statements
      */
     public static List<String> parseStatements(String script) {
+        List<String> statements = new ArrayList<>();
+        for (StatementSpan span : parseStatementSpans(script)) {
+            statements.add(span.text(script));
+        }
+        return statements;
+    }
+
+    /**
+     * Where a statement of a script is. The statement text is {@code [start, end)}
+     * without surrounding blanks and without the terminating semicolon.
+     *
+     * @param start the offset of the first character of the statement
+     * @param end   the offset after the last character of the statement
+     * @param limit the offset after the semicolon that terminates the statement, or
+     *              the length of the script if there is none
+     */
+    public record StatementSpan(int start, int end, int limit) {
+        public String text(String script) {
+            return script.substring(start, end);
+        }
+    }
+
+    /**
+     * Whether the text contains nothing but comments and blanks, for example the
+     * comment after the last semicolon of a script.
+     */
+    public static boolean isCommentOnly(String sql) {
+        return sql.replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "").isBlank();
+    }
+
+    /**
+     * The statement that the caret is on: the one that contains it, including its
+     * semicolon, or the next one if the caret is between statements. Statements that
+     * consist of comments only are not considered.
+     *
+     * @return the statement, or null if there is none at or after the caret
+     */
+    public static StatementSpan statementAt(String script, int caret) {
+        List<StatementSpan> spans = parseStatementSpans(script);
+        for (int i = 0; i < spans.size(); i++) {
+            StatementSpan span = spans.get(i);
+            if (isCommentOnly(span.text(script))) {
+                continue;
+            }
+            // A caret right behind the semicolon belongs to the statement, unless the
+            // next one starts there.
+            boolean nextStartsHere = i + 1 < spans.size() && spans.get(i + 1).start() == caret;
+            if (caret < span.limit() || (caret == span.limit() && !nextStartsHere)) {
+                return span;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The offset where the statement after the given one starts, or the end of the
+     * script if there is none. Statements that consist of comments only are skipped.
+     */
+    public static int nextStatementStart(String script, StatementSpan span) {
+        for (StatementSpan next : parseStatementSpans(script)) {
+            if (next.start() >= span.limit() && !isCommentOnly(next.text(script))) {
+                return next.start();
+            }
+        }
+        return script.length();
+    }
+
+    /**
+     * Parse a SQL script into the positions of its statements, see
+     * {@link #parseStatements(String)}.
+     *
+     * @param script The SQL script to parse
+     * @return the positions of the statements, in script order
+     */
+    static List<StatementSpan> parseStatementSpans(String script) {
         if (script == null || script.trim().isEmpty()) {
             return new ArrayList<>();
         }
         
-        List<String> statements = new ArrayList<>();
+        List<StatementSpan> statements = new ArrayList<>();
+        int segmentStart = 0;
         StringBuilder currentStatement = new StringBuilder();
         boolean inSingleQuote = false;
         boolean inDoubleQuote = false;
@@ -277,10 +353,8 @@ public class ScriptManager {
             
             // Handle statement separator
             if (c == ';' && !inSingleQuote && !inDoubleQuote && blockDepth == 0) {
-                String statement = currentStatement.toString().trim();
-                if (!statement.isEmpty()) {
-                    statements.add(statement);
-                }
+                addSpan(statements, currentStatement.toString(), segmentStart, i + 1);
+                segmentStart = i + 1;
                 currentStatement = new StringBuilder();
                 firstWordSeen = false;
                 startsWithCreate = false;
@@ -291,12 +365,18 @@ public class ScriptManager {
         }
         
         // Add the last statement if it doesn't end with semicolon
-        String lastStatement = currentStatement.toString().trim();
-        if (!lastStatement.isEmpty()) {
-            statements.add(lastStatement);
-        }
+        addSpan(statements, currentStatement.toString(), segmentStart, chars.length);
         
         return statements;
+    }
+
+    /** Adds the statement, unless it is blank, with its position trimmed of blanks. */
+    private static void addSpan(List<StatementSpan> spans, String raw, int rawStart, int limit) {
+        String trimmed = raw.trim();
+        if (!trimmed.isEmpty()) {
+            int start = rawStart + raw.indexOf(trimmed.charAt(0));
+            spans.add(new StatementSpan(start, start + trimmed.length(), limit));
+        }
     }
     
     /**
