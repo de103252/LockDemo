@@ -57,6 +57,31 @@ class LockStateRendererTest {
 		assertEquals(LockStateRenderer.SHARED_COLOR, background(renderer, table, 2, 0));
 	}
 
+	/** Without a column that names the resource, a waiter must not color every row. */
+	@Test
+	void waiterWithoutResourceColumnConflictsWithNothing() {
+		LockStateRenderer renderer = new LockStateRenderer();
+		JTable table = new JTable(new DefaultTableModel(new Object[][] { { "1", "S", "GRANT" }, { "2", "S", "WAIT" } },
+				new Object[] { "XID", "MODE", "STATE" }));
+		assertEquals(LockStateRenderer.SHARED_COLOR, background(renderer, table, 0, 0));
+		assertEquals(LockStateRenderer.WAITING_COLOR, background(renderer, table, 1, 0));
+	}
+
+	/** The waiters are cached, but a change of the data must be noticed. */
+	@Test
+	void followsChangedData() {
+		LockStateRenderer renderer = new LockStateRenderer();
+		DefaultTableModel model = new DefaultTableModel(
+				new Object[][] { { "1", "X", "T", "TABLE", "GRANT" }, { "2", "X", "T", "TABLE", "GRANT" } },
+				new Object[] { "XID", "MODE", "TABLENAME", "LOCKNAME", "STATE" });
+		JTable table = new JTable(model);
+		assertEquals(LockStateRenderer.EXCLUSIVE_COLOR, background(renderer, table, 0, 0));
+
+		model.setValueAt("WAIT", 1, 4);
+		assertEquals(LockStateRenderer.CONFLICT_COLOR, background(renderer, table, 0, 0));
+		assertEquals(LockStateRenderer.WAITING_COLOR, background(renderer, table, 1, 0));
+	}
+
 	@Test
 	void followsMovedColumns() {
 		LockStateRenderer renderer = new LockStateRenderer();

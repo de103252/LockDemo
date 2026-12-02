@@ -76,10 +76,36 @@ public class ScriptManager {
         saveScript(currentFile, content);
     }
     
+    private static boolean isWordChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '#' || c == '@';
+    }
+
+    /** The word that starts at the index, or null if a word does not start there. */
+    private static String wordAt(char[] chars, int i) {
+        if (!Character.isLetter(chars[i]) || (i > 0 && isWordChar(chars[i - 1]))) {
+            return null;
+        }
+        int end = i;
+        while (end < chars.length && isWordChar(chars[end])) {
+            end++;
+        }
+        return new String(chars, i, end - i);
+    }
+
+    /** The first word at or after the index, skipping blanks. */
+    private static String nextWord(char[] chars, int i) {
+        while (i < chars.length && Character.isWhitespace(chars[i])) {
+            i++;
+        }
+        return i < chars.length ? wordAt(chars, i) : null;
+    }
+
     /**
      * Parse a SQL script into individual statements.
      * Statements are separated by semicolons, but semicolons within quotes are ignored.
-     * 
+     * The body of a CREATE statement (procedure, function, trigger) is not split at the
+     * semicolons inside its BEGIN ... END and CASE ... END blocks.
+     *
      * @param script The SQL script to parse
      * @return List of individual SQL statements
      */
@@ -94,6 +120,9 @@ public class ScriptManager {
         boolean inDoubleQuote = false;
         boolean inLineComment = false;
         boolean inBlockComment = false;
+        boolean startsWithCreate = false;
+        boolean firstWordSeen = false;
+        int blockDepth = 0;
         
         char[] chars = script.toCharArray();
         for (int i = 0; i < chars.length; i++) {
@@ -115,10 +144,12 @@ public class ScriptManager {
                 continue;
             }
             
-            // Handle block comments
+            // Handle block comments. The opening "/*" is copied as a whole, so that its
+            // asterisk cannot be taken for the start of the closing "*/".
             if (!inSingleQuote && !inDoubleQuote && !inLineComment && c == '/' && next == '*') {
                 inBlockComment = true;
-                currentStatement.append(c);
+                currentStatement.append(c).append(next);
+                i++; // Skip the asterisk
                 continue;
             }
             
@@ -145,13 +176,37 @@ public class ScriptManager {
                 continue;
             }
             
+            // Handle the words that matter for the structure of a statement
+            String word = (inSingleQuote || inDoubleQuote) ? null : wordAt(chars, i);
+            if (word != null) {
+                if (!firstWordSeen) {
+                    firstWordSeen = true;
+                    startsWithCreate = word.equalsIgnoreCase("create");
+                } else if (startsWithCreate) {
+                    if (word.equalsIgnoreCase("begin") || word.equalsIgnoreCase("case")) {
+                        blockDepth++;
+                    } else if (word.equalsIgnoreCase("end") && blockDepth > 0) {
+                        String following = nextWord(chars, i + word.length());
+                        // END IF, END LOOP, ... close blocks that were not counted
+                        boolean closesOther = following != null && (following.equalsIgnoreCase("if")
+                                || following.equalsIgnoreCase("loop") || following.equalsIgnoreCase("while")
+                                || following.equalsIgnoreCase("repeat") || following.equalsIgnoreCase("for"));
+                        if (!closesOther) {
+                            blockDepth--;
+                        }
+                    }
+                }
+            }
+            
             // Handle statement separator
-            if (c == ';' && !inSingleQuote && !inDoubleQuote) {
+            if (c == ';' && !inSingleQuote && !inDoubleQuote && blockDepth == 0) {
                 String statement = currentStatement.toString().trim();
                 if (!statement.isEmpty()) {
                     statements.add(statement);
                 }
                 currentStatement = new StringBuilder();
+                firstWordSeen = false;
+                startsWithCreate = false;
                 continue;
             }
             
@@ -208,18 +263,12 @@ public class ScriptManager {
     
     /**
      * Get a file extension filter for SQL files.
-     * 
+     *
      * @return Array of SQL file extensions
      */
     public static String[] getSqlFileExtensions() {
         return new String[] { "sql", "ddl", "dml" };
     }
-    
-    /**
-     * Check if a file has a SQL extension.
-     * 
-     * @param file The file to check
-     * @return true if the file has a SQL extension
     
     /**
      * Save the last used directory to preferences.
@@ -255,6 +304,12 @@ public class ScriptManager {
         return new File(System.getProperty("user.home"));
     }
      
+    /**
+     * Check if a file has a SQL extension.
+     *
+     * @param file The file to check
+     * @return true if the file has a SQL extension
+     */
     public static boolean isSqlFile(File file) {
         if (file == null) {
             return false;

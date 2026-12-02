@@ -32,4 +32,30 @@ class ScriptManagerTest {
 		assertTrue(ScriptManager.parseStatements(" \n ").isEmpty());
 		assertTrue(ScriptManager.parseStatements(";;").isEmpty());
 	}
+
+	@Test
+	void doesNotSplitTheBodyOfACreateStatement() {
+		String trigger = "create trigger tr after insert on t for each row begin insert into log values (1); "
+				+ "update t set a = 1; end";
+		assertEquals(List.of(trigger, "select 1"), ScriptManager.parseStatements(trigger + "; select 1;"));
+	}
+
+	@Test
+	void nestedBlocksAndEndIfInACreateStatement() {
+		String proc = "create procedure p() begin if 1 = 1 then select 1; end if; "
+				+ "set x = case when 1 = 1 then 1 else 2 end; end";
+		assertEquals(List.of(proc, "select 2"), ScriptManager.parseStatements(proc + ";\nselect 2"));
+	}
+
+	@Test
+	void beginInAnotherStatementDoesNotSwallowTheScript() {
+		assertEquals(List.of("begin", "select 1"), ScriptManager.parseStatements("begin; select 1"));
+		assertEquals(List.of("select 'begin'", "select 1"), ScriptManager.parseStatements("select 'begin'; select 1"));
+	}
+
+	@Test
+	void slashStarSlashDoesNotCloseTheComment() {
+		assertEquals(List.of("select /*/ ; */ 1", "select 2"),
+				ScriptManager.parseStatements("select /*/ ; */ 1; select 2"));
+	}
 }

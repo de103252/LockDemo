@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE RSyntaxTheme SYSTEM "theme.dtd">
+
+<!--
+	Dark color scheme for LockDemo. Text and comments have a contrast ratio of at least 4.5:1
+	against the background. See theme.dtd and org.fife.ui.rsyntaxtextarea.Theme for the format.
+-->
+<RSyntaxTheme version="1.0">
+
+	<!-- General editor colors. -->
+	<background color="1E1E1E" />
+	<caret color="FFFFFF" />
+	<selection useFG="false" bg="264F78" roundedEdges="false" />
+	<currentLineHighlight color="2A2D2E" fade="false" />
+	<marginLine fg="404040" />
+	<markAllHighlight color="6B5B1B" />
+	<markOccurrencesHighlight color="6B5B1B" border="false" />
+	<matchedBracket fg="D4D4D4" bg="3A5F3A" highlightBoth="false" animate="false" />
+	<hyperlinks fg="6CB6FF" />
+	<secondaryLanguages>
+		<language index="1" bg="2B2B3B" />
+		<language index="2" bg="24332A" />
+		<language index="3" bg="3B2B2B" />
+	</secondaryLanguages>
+
+	<!-- Gutter styling. -->
+	<gutterBackground color="252526" />
+	<gutterBorder color="3C3C3C" />
+	<lineNumbers fg="9DA5AD" currentFG="D4D4D4" />
+	<foldIndicator fg="9DA5AD" armedFg="D4D4D4" iconBg="252526" iconArmedBg="264F78" />
+	<iconRowHeader activeLineRange="3399ff" />
+
+	<!-- Syntax tokens. -->
+	<tokenStyles>		<style token="ANNOTATION" fg="BDB76B" />
+		<style token="COMMENT_DOCUMENTATION" fg="7FB06E" italic="true" />
+		<style token="COMMENT_EOL" fg="7FB06E" italic="true" />
+		<style token="COMMENT_MULTILINE" fg="7FB06E" italic="true" />
+		<style token="COMMENT_KEYWORD" fg="D7BA7D" bold="true" />
+		<style token="COMMENT_MARKUP" fg="7FB06E" />
+		<style token="DATA_TYPE" fg="4EC9B0" bold="true" />
+		<style token="FUNCTION" fg="DCDCAA" />
+		<style token="IDENTIFIER" fg="D4D4D4" />
+		<style token="LITERAL_BOOLEAN" fg="569CD6" bold="true" />
+		<style token="LITERAL_NUMBER_DECIMAL_INT" fg="B5CEA8" />
+		<style token="LITERAL_NUMBER_FLOAT" fg="B5CEA8" />
+		<style token="LITERAL_NUMBER_HEXADECIMAL" fg="B5CEA8" />
+		<style token="LITERAL_STRING_DOUBLE_QUOTE" fg="CE9178" />
+		<style token="LITERAL_CHAR" fg="CE9178" />
+		<style token="LITERAL_BACKQUOTE" fg="CE9178" />
+		<style token="MARKUP_TAG_DELIMITER" fg="569CD6" />
+		<style token="MARKUP_TAG_NAME" fg="569CD6" bold="true" />
+		<style token="MARKUP_TAG_ATTRIBUTE" fg="4EC9B0" />
+		<style token="MARKUP_TAG_ATTRIBUTE_VALUE" fg="CE9178" />
+		<style token="MARKUP_COMMENT" fg="7FB06E" italic="true" />
+		<style token="MARKUP_DTD" fg="DCDCAA" />
+		<style token="MARKUP_PROCESSING_INSTRUCTION" fg="7FB06E" />
+		<style token="MARKUP_CDATA" fg="CE9178" />
+		<style token="MARKUP_CDATA_DELIMITER" fg="4EC9B0" />
+		<style token="MARKUP_ENTITY_REFERENCE" fg="B5CEA8" />
+		<style token="OPERATOR" fg="E6E6E6" />
+		<style token="PREPROCESSOR" fg="7FB06E" />
+		<style token="REGEX" fg="CE9178" />
+		<style token="RESERVED_WORD" fg="569CD6" bold="true" />
+		<style token="RESERVED_WORD_2" fg="569CD6" bold="true" />
+		<style token="SEPARATOR" fg="E6E6E6" />
+		<style token="VARIABLE" fg="9CDCFE" bold="true" />
+		<style token="WHITESPACE" fg="D4D4D4" />
+
+		<style token="ERROR_IDENTIFIER" fg="D4D4D4" bg="5A1D1D" />
+		<style token="ERROR_NUMBER_FORMAT" fg="D4D4D4" bg="5A1D1D" />
+		<style token="ERROR_STRING_DOUBLE" fg="D4D4D4" bg="5A1D1D" />
+		<style token="ERROR_CHAR" fg="D4D4D4" bg="5A1D1D" />	</tokenStyles>
+
+</RSyntaxTheme>

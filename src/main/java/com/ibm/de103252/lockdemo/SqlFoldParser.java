@@ -59,6 +59,7 @@ public class SqlFoldParser implements FoldParser {
 	private static final char[] KEYWORD_BEGIN = "begin".toCharArray();
 	private static final char[] KEYWORD_CASE = "case".toCharArray();
 	private static final char[] KEYWORD_IF = "if".toCharArray();
+	private static final char[] KEYWORD_FOR = "for".toCharArray();
 	private static final char[] KEYWORD_LOOP = "loop".toCharArray();
 	private static final char[] KEYWORD_WHILE = "while".toCharArray();
 	private static final char[] KEYWORD_REPEAT = "repeat".toCharArray();
@@ -193,7 +194,7 @@ public class SqlFoldParser implements FoldParser {
 					}
 
 					// Handle BEGIN keyword
-					else if (isKeyword(t, KEYWORD_BEGIN)) {
+					else if (isKeyword(t, KEYWORD_BEGIN) && !isStandaloneBegin(t)) {
 						if (currentFold == null) {
 							currentFold = new Fold(FoldType.CODE, textArea, t.getOffset());
 							folds.add(currentFold);
@@ -246,7 +247,13 @@ public class SqlFoldParser implements FoldParser {
 					// Handle END keyword
 					else if (isKeyword(t, KEYWORD_END)) {
 
-						if (currentFold != null) {
+						// END IF, END FOR and END REPEAT end something that did not open a
+						// fold (IF, FOR) or that UNTIL has closed already (REPEAT)
+						Token following = nextNonWhitespace(t);
+						boolean closesNothing = isWord(following, KEYWORD_IF) || isWord(following, KEYWORD_FOR)
+								|| isWord(following, KEYWORD_REPEAT);
+
+						if (currentFold != null && !closesNothing) {
 							currentFold.setEndOffset(t.getEndOffset() - 1);
 							Fold parentFold = currentFold.getParent();
 
@@ -258,6 +265,14 @@ public class SqlFoldParser implements FoldParser {
 							}
 
 							currentFold = parentFold;
+						}
+
+						// The word after END (END LOOP, END WHILE, END CASE, ...) belongs to
+						// it and must not open another fold
+						if (isWord(following, KEYWORD_IF) || isWord(following, KEYWORD_FOR)
+								|| isWord(following, KEYWORD_LOOP) || isWord(following, KEYWORD_WHILE)
+								|| isWord(following, KEYWORD_REPEAT) || isWord(following, KEYWORD_CASE)) {
+							t = following;
 						}
 
 					}
@@ -304,15 +319,17 @@ public class SqlFoldParser implements FoldParser {
 					}
 
 					// Handle semicolon (end of SQL statement)
-					else if (t.isSingleChar(';')) {
+					else if (t.isSingleChar(';') && currentFold == null) {
 
 						if (inStatement && statementStart != -1) {
 							// Create a fold for the statement
 							Fold statementFold = new Fold(FoldType.CODE, textArea, statementStart);
 							statementFold.setEndOffset(t.getEndOffset() - 1);
 
-							// Only add if it spans multiple lines
-							if (!statementFold.isOnSingleLine()) {
+							// Only add if it spans multiple lines, and if it does not contain
+							// another fold (a BEGIN ... END block): folds must not overlap
+							boolean containsFold = !folds.isEmpty() && folds.get(folds.size() - 1).getStartOffset() >= statementStart;
+							if (!statementFold.isOnSingleLine() && !containsFold) {
 								folds.add(statementFold);
 							}
 
@@ -344,12 +361,58 @@ public class SqlFoldParser implements FoldParser {
 	 * @return Whether the token matches the keyword.
 	 */
 	private boolean isKeyword(Token t, char[] keyword) {
-		if (t.getType() != Token.RESERVED_WORD && t.getType() != Token.RESERVED_WORD_2) {
-			return false;
+		if (is(t, Token.RESERVED_WORD, keyword) || is(t, Token.RESERVED_WORD_2, keyword)) {
+			return true;
 		}
-		return is(t, Token.RESERVED_WORD, keyword) || is(t, Token.RESERVED_WORD_2, keyword);
+		// The SQL tokenizer of RSyntaxTextArea knows only some of the words as
+		// reserved words: BEGIN, IF, LOOP, WHILE, REPEAT, UNTIL, GRANT, REVOKE and CALL
+		// are identifiers for it. An identifier that is called, like REPEAT('a', 3),
+		// is a function and not a keyword.
+		if (is(t, Token.IDENTIFIER, keyword)) {
+			Token next = nextNonWhitespace(t);
+			return next == null || !next.isSingleChar('(');
+		}
+		return false;
+	}
+
+	/**
+	 * Whether BEGIN starts a transaction (BEGIN; BEGIN TRANSACTION; BEGIN WORK)
+	 * rather than a block. The transaction has no END, so it must not open a fold.
+	 * A BEGIN at the end of its line starts a block.
+	 */
+	private static boolean isStandaloneBegin(Token begin) {
+		Token next = nextNonWhitespace(begin);
+		return next != null && (next.isSingleChar(';') || isWord(next, "transaction".toCharArray())
+				|| isWord(next, "work".toCharArray()));
 	}
 	
+	/**
+	 * The first token after the given one that is not white space, on the same line.
+	 *
+	 * @return the token, or null if there is none
+	 */
+	private static Token nextNonWhitespace(Token t) {
+		Token next = t.getNextToken();
+		while (next != null && next.isPaintable() && next.isWhitespace()) {
+			next = next.getNextToken();
+		}
+		return next != null && next.isPaintable() ? next : null;
+	}
+
+	/** Whether the token is the word, whether or not the highlighter knows it as a keyword. */
+	private static boolean isWord(Token t, char[] word) {
+		if (t == null || t.length() != word.length || t.isComment() || t.getType() == Token.LITERAL_STRING_DOUBLE_QUOTE
+				|| t.getType() == Token.LITERAL_CHAR) {
+			return false;
+		}
+		for (int i = 0; i < word.length; i++) {
+			if (Character.toLowerCase(t.getTextArray()[t.getTextOffset() + i]) != word[i]) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public boolean is(Token t, int type, char[] lexeme) {
 		if (t.getType()==type && t.length()==lexeme.length) {
 			for (int i=0; i<t.length(); i++) {
@@ -397,6 +460,16 @@ public class SqlFoldParser implements FoldParser {
 	 */
 	public void setFoldableMultiLineComments(boolean foldable) {
 		this.foldableMultiLineComments = foldable;
+	}
+
+	/**
+	 * Sets whether SQL statements are foldable with this parser.
+	 *
+	 * @param foldable Whether SQL statements are foldable.
+	 * @see #getFoldableSqlStatements()
+	 */
+	public void setFoldableSqlStatements(boolean foldable) {
+		this.foldableSqlStatements = foldable;
 	}
 
 }

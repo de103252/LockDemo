@@ -58,9 +58,6 @@ public class LockDemo {
 	 * Launch the application.
 	 */
 	public static void main(String[] args) throws Exception {
-		Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
-		prefs.keys();
-
 		// Swing components must be created and shown on the event dispatch thread.
 		EventQueue.invokeLater(() -> {
 			final LockDemo window = new LockDemo();
@@ -77,7 +74,6 @@ public class LockDemo {
 				LOGGER.log(Level.SEVERE, "Problem setting window visibility", e);
 			}
 		});
-		prefs.flush();
 	}
 
 	/**
@@ -225,10 +221,6 @@ public class LockDemo {
 		// Create a panel to hold the legend and lock display
 		JPanel lockPanel = new JPanel(new BorderLayout());
 
-		if (false) {
-			lockPanel.add(createLegendPanel(), BorderLayout.NORTH);
-		}
-
 		lockDisplay = new JTable();
 		lockDisplay.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
 		lockDisplay.setFillsViewportHeight(true);
@@ -305,19 +297,6 @@ public class LockDemo {
 				""".formatted(color.getRGB() & 0xFFFFFF, name, description);
 	}
 
-	private JPanel createLegendPanel() {
-		// Create legend panel
-		JPanel legendPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
-		legendPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
-
-		// Add legend items
-		legendPanel.add(createLegendItem("Conflict", LockStateRenderer.CONFLICT_COLOR));
-		legendPanel.add(createLegendItem("Exclusive", LockStateRenderer.EXCLUSIVE_COLOR));
-		legendPanel.add(createLegendItem("Shared", LockStateRenderer.SHARED_COLOR));
-		legendPanel.add(createLegendItem("Waiting", LockStateRenderer.WAITING_COLOR));
-		return legendPanel;
-	}
-
 	private void setLookAndFeel() {
 		Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
 		String savedLaf = prefs.get(PREF_LOOK_AND_FEEL, null);
@@ -374,7 +353,90 @@ public class LockDemo {
 		}
 		menuBar.add(themeMenu);
 
+		menuBar.add(createEditorMenu());
+
 		frmDatabaseLockDemo.setJMenuBar(menuBar);
+	}
+
+	/**
+	 * Create the Editor menu to choose the font family, the font size and the
+	 * syntax color scheme of both SQL panels. The choices are persisted.
+	 *
+	 * @return the configured JMenu
+	 */
+	private JMenu createEditorMenu() {
+		JMenu editorMenu = new JMenu("Editor");
+		editorMenu.setMnemonic(VK_E);
+
+		JMenu fontMenu = new JMenu("Font");
+		ButtonGroup fontGroup = new ButtonGroup();
+		String currentFont = EditorAppearance.fontFamily();
+		for (String family : EditorAppearance.fontFamilies()) {
+			JRadioButtonMenuItem item = new JRadioButtonMenuItem(
+					Font.MONOSPACED.equals(family) ? "System default (monospaced)" : family);
+			item.setSelected(family.equals(currentFont));
+			item.addActionListener(e -> {
+				EditorAppearance.setFontFamily(family);
+				applyEditorAppearance();
+			});
+			fontGroup.add(item);
+			fontMenu.add(item);
+		}
+		editorMenu.add(fontMenu);
+
+		JMenuItem larger = new JMenuItem("Increase Font Size");
+		larger.setAccelerator(KeyStroke.getKeyStroke(VK_EQUALS, CTRL_DOWN_MASK));
+		larger.addActionListener(e -> changeFontSize(1));
+		editorMenu.add(larger);
+
+		JMenuItem smaller = new JMenuItem("Decrease Font Size");
+		smaller.setAccelerator(KeyStroke.getKeyStroke(VK_MINUS, CTRL_DOWN_MASK));
+		smaller.addActionListener(e -> changeFontSize(-1));
+		editorMenu.add(smaller);
+
+		JMenuItem reset = new JMenuItem("Reset Font Size");
+		reset.setAccelerator(KeyStroke.getKeyStroke(VK_0, CTRL_DOWN_MASK));
+		reset.addActionListener(e -> {
+			EditorAppearance.setFontSize(EditorAppearance.DEFAULT_FONT_SIZE);
+			applyEditorAppearance();
+		});
+		editorMenu.add(reset);
+
+		editorMenu.addSeparator();
+
+		JMenu schemeMenu = new JMenu("Color Scheme");
+		ButtonGroup schemeGroup = new ButtonGroup();
+		String currentScheme = EditorAppearance.schemeId();
+		schemeMenu.add(createSchemeItem(schemeGroup, EditorAppearance.SCHEME_AUTO, "Automatic (follow theme)",
+				currentScheme));
+		schemeMenu.addSeparator();
+		for (EditorAppearance.Scheme scheme : EditorAppearance.schemes()) {
+			schemeMenu.add(createSchemeItem(schemeGroup, scheme.id(), scheme.label(), currentScheme));
+		}
+		editorMenu.add(schemeMenu);
+
+		return editorMenu;
+	}
+
+	private JRadioButtonMenuItem createSchemeItem(ButtonGroup group, String id, String label, String currentId) {
+		JRadioButtonMenuItem item = new JRadioButtonMenuItem(label);
+		item.setSelected(id.equals(currentId));
+		item.addActionListener(e -> {
+			EditorAppearance.setSchemeId(id);
+			applyEditorAppearance();
+		});
+		group.add(item);
+		return item;
+	}
+
+	private void changeFontSize(int delta) {
+		EditorAppearance.setFontSize(EditorAppearance.fontSize() + delta);
+		applyEditorAppearance();
+	}
+
+	private void applyEditorAppearance() {
+		leftSqlPanel.applyEditorAppearance();
+		rightSqlPanel.applyEditorAppearance();
 	}
 
 	/**
@@ -451,14 +513,4 @@ public class LockDemo {
 		}
 	}
 
-	/**
-	 * Create a legend item showing a color and label.
-	 */
-	private JLabel createLegendItem(String text, Color color) {
-		JLabel label = new JLabel(String.format("  %s  ", text));
-		label.setOpaque(true);
-		label.setBackground(color);
-		label.setBorder(BorderFactory.createLineBorder(Color.GRAY, 1));
-		return label;
-	}
 }

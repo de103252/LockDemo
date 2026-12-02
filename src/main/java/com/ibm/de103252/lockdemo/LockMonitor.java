@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -32,6 +33,8 @@ final class LockMonitor {
 	private static final Logger LOGGER = Logger.getLogger(LockMonitor.class.getName());
 
 	static final int UPDATE_INTERVAL_MS = 250;
+
+	private static final int RECONNECT_INTERVAL_MS = 2000;
 
 	private final String url;
 	private final String sql;
@@ -64,34 +67,65 @@ final class LockMonitor {
 	}
 
 	private void run() {
-		try (Connection connection = DriverManager.getConnection(url)) {
-			Snapshot previous = null;
-			String lastError = null;
-			while (!closed) {
-				try {
-					Snapshot snapshot = query(connection);
-					lastError = null;
-					if (!snapshot.equals(previous)) {
-						previous = snapshot;
-						publish(snapshot);
-					}
-				} catch (SQLException e) {
-					// Report a persistent failure once, not every few milliseconds
-					if (!closed && !e.toString().equals(lastError)) {
-						LOGGER.log(Level.SEVERE, "Error updating lock info", e);
-					}
-					lastError = e.toString();
+		String connectError = null;
+		while (!closed) {
+			try (Connection connection = DriverManager.getConnection(url)) {
+				monitor(connection);
+			} catch (SQLException e) {
+				// Try again, for example when the database is not up yet; report a
+				// persistent failure once
+				if (!closed && !e.toString().equals(connectError)) {
+					LOGGER.log(Level.SEVERE, "Cannot connect to monitor the locks", e);
 				}
-				try {
-					Thread.sleep(UPDATE_INTERVAL_MS);
-				} catch (InterruptedException e) {
-					break;
-				}
+				connectError = e.toString();
 			}
-		} catch (SQLException e) {
 			if (!closed) {
-				LOGGER.log(Level.SEVERE, "Cannot connect to monitor the locks", e);
+				try {
+					Thread.sleep(RECONNECT_INTERVAL_MS);
+				} catch (InterruptedException e) {
+					return;
+				}
 			}
+		}
+	}
+
+	/** Queries until closed. */
+	private void monitor(Connection connection) {
+		Snapshot previous = null;
+		String lastError = null;
+		while (!closed) {
+			try {
+				Snapshot snapshot = query(connection);
+				lastError = null;
+				if (!snapshot.equals(previous)) {
+					previous = snapshot;
+					publish(snapshot);
+				}
+			} catch (SQLException e) {
+				// Report a persistent failure once, not every few milliseconds
+				if (!closed && !e.toString().equals(lastError)) {
+					LOGGER.log(Level.SEVERE, "Error updating lock info", e);
+				}
+				lastError = e.toString();
+				if (isConnectionLost(connection)) {
+					// Leave, so that run() connects again
+					return;
+				}
+			}
+			try {
+				Thread.sleep(UPDATE_INTERVAL_MS);
+			} catch (InterruptedException e) {
+				// close() interrupts the thread
+				return;
+			}
+		}
+	}
+
+	private static boolean isConnectionLost(Connection connection) {
+		try {
+			return connection.isClosed() || !connection.isValid(2);
+		} catch (SQLException e) {
+			return true;
 		}
 	}
 
@@ -107,12 +141,23 @@ final class LockMonitor {
 			while (rs.next()) {
 				List<Object> row = new ArrayList<>();
 				for (int i = 1; i <= columnCount; i++) {
-					row.add(rs.getObject(i));
+					row.add(comparable(rs.getObject(i)));
 				}
 				rows.add(row);
 			}
 			return new Snapshot(columns, rows);
 		}
+	}
+
+	/**
+	 * Arrays are equal only if they are the same object, which would make every
+	 * snapshot differ from the previous one. Binary values are shown as text.
+	 */
+	private static Object comparable(Object value) {
+		if (value instanceof byte[] bytes) {
+			return HexFormat.of().formatHex(bytes);
+		}
+		return value;
 	}
 
 	private void publish(Snapshot snapshot) {

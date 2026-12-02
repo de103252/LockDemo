@@ -5,7 +5,10 @@ import static java.sql.Types.DECIMAL;
 import static java.sql.Types.DOUBLE;
 import static java.sql.Types.FLOAT;
 import static java.sql.Types.INTEGER;
+import static java.sql.Types.NUMERIC;
+import static java.sql.Types.REAL;
 import static java.sql.Types.SMALLINT;
+import static java.sql.Types.TINYINT;
 
 import java.beans.PropertyChangeListener;
 import java.sql.Connection;
@@ -15,31 +18,37 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.SQLWarning;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.prefs.Preferences;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import javax.swing.event.SwingPropertyChangeSupport;
 
 public class Executor {
+	private static final Logger LOGGER_BASE = Logger.getLogger(Executor.class.getName());
 	private final Logger LOGGER;
 	/**
 	 * A list of SQL numeric type codes used to determine column alignment when
 	 * formatting result set output. Numeric columns are right-aligned; all other
 	 * columns are left-aligned.
 	 */
-	private static final List<Integer> NUMERIC_TYPES = Arrays.asList(DECIMAL, DOUBLE, FLOAT, INTEGER, SMALLINT, BIGINT);
+	private static final Set<Integer> NUMERIC_TYPES = Set.of(TINYINT, SMALLINT, INTEGER, BIGINT, REAL, FLOAT, DOUBLE,
+			DECIMAL, NUMERIC);
+
+	/** Whether values of this {@link java.sql.Types} code are right-aligned. */
+	static boolean isNumericType(int sqlType) {
+		return NUMERIC_TYPES.contains(sqlType);
+	}
 
 	public Executor(boolean left) {
-		LOGGER = Logger.getLogger(left ? "L" : "R");
+		LOGGER = Logger.getLogger(LOGGER_BASE.getName() + (left ? ".left" : ".right"));
 	}
 
 	/**
@@ -75,7 +84,7 @@ public class Executor {
 	private static String colToString(ResultSet rs, int i) {
 		try {
 			ResultSetMetaData rsmd = rs.getMetaData();
-			String align = NUMERIC_TYPES.contains(rsmd.getColumnType(i)) ? "" : "-";
+			String align = isNumericType(rsmd.getColumnType(i)) ? "" : "-";
 			int colWidth = columnWidth(rsmd, i);
 			return String.format("%" + align + colWidth + "s", rs.getObject(i));
 		} catch (SQLException e) {
@@ -108,7 +117,7 @@ public class Executor {
 	private static String headerToString(ResultSet rs, int i) {
 		try {
 			ResultSetMetaData rsmd = rs.getMetaData();
-			String align = NUMERIC_TYPES.contains(rsmd.getColumnType(i)) ? "" : "-";
+			String align = isNumericType(rsmd.getColumnType(i)) ? "" : "-";
 			int colWidth = columnWidth(rsmd, i);
 			return String.format("%" + align + colWidth + "s", rsmd.getColumnLabel(i));
 		} catch (SQLException e) {
@@ -222,8 +231,8 @@ public class Executor {
 		run(this::commit0);
 	}
 
-	private void commit0() {
-		endTransaction(true);
+	private boolean commit0() {
+		return endTransaction(true);
 	}
 
 	public void connect() {
@@ -237,8 +246,13 @@ public class Executor {
 	}
 
 	private void connect0(String url) {
+		if (connection != null) {
+			// Connect was requested again before the first request had finished
+			return;
+		}
+		Connection conn = null;
 		try {
-			Connection conn = DriverManager.getConnection(url);
+			conn = DriverManager.getConnection(url);
 			conn.setAutoCommit(false);
 			conn.setHoldability(ResultSet.CLOSE_CURSORS_AT_COMMIT);
 			// The dialect must be known before listeners are told about the connection:
@@ -247,9 +261,14 @@ public class Executor {
 			dialect = LockDialects.forProduct(conn.getMetaData().getDatabaseProductName());
 			isolationLevel = IsolationLevel.valueOf(conn.getTransactionIsolation());
 			setConnection(conn);
-			Preferences prefs = Preferences.userRoot().node(LockDemo.class.getName());
-			prefs.put("url", url);
 		} catch (SQLException e) {
+			if (conn != null) {
+				try {
+					conn.close();
+				} catch (SQLException ignored) {
+					// The original exception is the one to report
+				}
+			}
 			sqlException(e);
 		}
 	}
@@ -270,25 +289,27 @@ public class Executor {
 			setTransactionId(null);
 			closeStatement();
 			closeResultSet();
-			isolationLevel = null;
 			setConnection(null);
+			isolationLevel = null;
 		} catch (SQLException e) {
 			// If a tx is open, connection will not close. User must rollback first.
 			appendToResult(e);
 		}
 	}
 
-	private void endTransaction(boolean commit) {
+	/**
+	 * Ends the transaction.
+	 *
+	 * @return whether the transaction ended; if not, it is still open and keeps its
+	 *         transaction id
+	 */
+	private boolean endTransaction(boolean commit) {
+		boolean ended = false;
 		try {
 			pcs.firePropertyChange("busy", this.busy, this.busy = true);
-			if (stmt != null) {
-				stmt.close();
-				stmt = null;
-			}
-			if (resultSet != null) {
-				resultSet.close();
-				setResultSet(null);
-			}
+			// A failure to close them must not prevent the commit or rollback
+			closeStatement();
+			closeResultSet();
 			if (connection != null) {
 				if (commit) {
 					connection.commit();
@@ -296,12 +317,16 @@ public class Executor {
 					connection.rollback();
 				}
 			}
+			ended = true;
 		} catch (SQLException e) {
 			sqlException(e);
 		} finally {
 			pcs.firePropertyChange("busy", this.busy, this.busy = false);
-			setTransactionId(null);
+			if (ended) {
+				setTransactionId(null);
+			}
 		}
+		return ended;
 	}
 
 	public void execute(String sql) {
@@ -309,9 +334,15 @@ public class Executor {
 	}
 
 	private void execute0(String sqls) {
-		for (String sql : ScriptManager.parseStatements(sqls)) {
-			if (!isCommentOnly(sql)) {
-				executeOne(sql);
+		List<String> statements = ScriptManager.parseStatements(sqls);
+		for (int i = 0; i < statements.size(); i++) {
+			String sql = statements.get(i);
+			if (!isCommentOnly(sql) && !executeOne(sql)) {
+				// The transaction was rolled back: later statements would run in a new one
+				if (i < statements.size() - 1) {
+					appendToResult("-- Script stopped after the error");
+				}
+				return;
 			}
 		}
 	}
@@ -324,38 +355,46 @@ public class Executor {
 		return sql.replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "").isBlank();
 	}
 
-	private void executeOne(String sql) {
+	/**
+	 * Runs one statement.
+	 *
+	 * @return false if the statement failed, in which case the transaction has been
+	 *         rolled back
+	 */
+	private boolean executeOne(String sql) {
 		sql = sql.strip();
 		appendToResult(String.format("--- %tT -----------------------", Calendar.getInstance()));
 		appendToResult(sql);
 		// Already running on the executor thread: end the transaction synchronously so
 		// that it takes effect in script order.
 		if (sql.matches("(?i)commit(\\s+work)?")) {
-			commit0();
+			return commit0();
 		} else if (sql.matches("(?i)rollback(\\s+work)?")) {
-			rollback0();
-		} else
-			try {
-				// A new statement replaces the previous one and its result set.
-				closeResultSet();
-				closeStatement();
-				stmt = connection.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_UPDATABLE);
-				pcs.firePropertyChange("busy", this.busy, this.busy = true);
+			return rollback0();
+		}
+		try {
+			// A new statement replaces the previous one and its result set.
+			closeResultSet();
+			closeStatement();
+			stmt = connection.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_UPDATABLE);
+			pcs.firePropertyChange("busy", this.busy, this.busy = true);
 
-				if (stmt.execute()) {
-					setResultSet(stmt.getResultSet());
-				} else {
-					int count = stmt.getUpdateCount();
-					showWarnings(stmt);
-					appendToResult(String.format("%d rows affected\n", count));
-				}
-				setTransactionId(retrieveCurrentXid());
-			} catch (SQLException e) {
-				sqlException(e);
-				rollback0();
-			} finally {
-				pcs.firePropertyChange("busy", this.busy, this.busy = false);
+			if (stmt.execute()) {
+				setResultSet(stmt.getResultSet());
+			} else {
+				int count = stmt.getUpdateCount();
+				showWarnings(stmt);
+				appendToResult(String.format("%d rows affected\n", count));
 			}
+			setTransactionId(retrieveCurrentXid());
+			return true;
+		} catch (SQLException e) {
+			sqlException(e);
+			rollback0();
+			return false;
+		} finally {
+			pcs.firePropertyChange("busy", this.busy, this.busy = false);
+		}
 	}
 
 	private void showWarnings(PreparedStatement stmt) throws SQLException {
@@ -380,27 +419,6 @@ public class Executor {
 	 */
 	public IsolationLevel getIsolationLevel() {
 		return isolationLevel;
-	}
-
-	public String getLocks() {
-		String result = "";
-		if (getConnection() == null)
-			return "";
-		try {
-			try (PreparedStatement getLocks = getConnection().prepareStatement(getLockSQL(),
-					ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY, ResultSet.CLOSE_CURSORS_AT_COMMIT)) {
-				try (ResultSet rs = getLocks.executeQuery()) {
-					result += headerRow(rs);
-					while (rs.next()) {
-						result += rowToString(rs);
-					}
-				}
-			}
-			getConnection().commit();
-		} catch (SQLException e) {
-			return String.format("Unexpected error: %s", e);
-		}
-		return result;
 	}
 
 	/**
@@ -441,26 +459,18 @@ public class Executor {
 	}
 
 	public boolean isConnected() {
-		Connection conn = connection;
-		try {
-			return conn != null && !conn.isClosed();
-		} catch (SQLException e) {
-			sqlException(e);
-			return false;
-		}
+		// Only the executor thread talks to JDBC, so do not ask the connection here.
+		return connection != null;
 	}
 
 	public boolean isInTransaction() {
 		return xid != null;
 	}
 
+	/** Whether there is a result set that has not been read to its end. */
 	public boolean isResultSetOpen() {
-		ResultSet rs = resultSet;
-		try {
-			return rs != null && !rs.isClosed();
-		} catch (SQLException e) {
-			return false;
-		}
+		// Only the executor thread talks to JDBC; closeResultSet() clears the field.
+		return resultSet != null;
 	}
 
 	public boolean isResultSetPositioned() {
@@ -519,8 +529,8 @@ public class Executor {
 		run(this::rollback0);
 	}
 
-	private void rollback0() {
-		endTransaction(false);
+	private boolean rollback0() {
+		return endTransaction(false);
 	}
 
 	public void setConnection(Connection connection) {
@@ -588,14 +598,17 @@ public class Executor {
 	 */
 	public void shutdown() {
 		// Shutdown the executor service
+		boolean terminated = false;
 		ex.shutdown();
 		try {
 			// Wait for existing tasks to terminate
-			if (!ex.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+			terminated = ex.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+			if (!terminated) {
 				// Force shutdown if tasks don't complete in time
 				ex.shutdownNow();
 				// Wait a bit for tasks to respond to being cancelled
-				if (!ex.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS)) {
+				terminated = ex.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
+				if (!terminated) {
 					LOGGER.severe("Executor service did not terminate");
 				}
 			}
@@ -607,17 +620,25 @@ public class Executor {
 		}
 
 		// Close database connection
-		if (connection != null) {
+		Connection conn = connection;
+		if (conn != null) {
 			try {
-				if (!connection.isClosed()) {
-					// Rollback any pending transaction
-					if (isInTransaction()) {
-						connection.rollback();
+				if (!conn.isClosed()) {
+					if (terminated) {
+						// Rollback any pending transaction
+						if (isInTransaction()) {
+							conn.rollback();
+						}
+						conn.close();
+					} else {
+						// The executor thread is still using the connection, probably blocked
+						// by a lock. rollback() and close() could block as well; abort() ends
+						// the connection (and its transaction) from another thread.
+						conn.abort(Runnable::run);
 					}
-					connection.close();
 					LOGGER.info("Database connection closed");
 				}
-			} catch (SQLException e) {
+			} catch (SQLException | RuntimeException e) {
 				LOGGER.log(Level.SEVERE, "Error closing database connection", e);
 			}
 		}

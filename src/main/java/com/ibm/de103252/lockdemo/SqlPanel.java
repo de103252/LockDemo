@@ -13,7 +13,6 @@ import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.BackingStoreException;
@@ -43,15 +42,12 @@ import javax.swing.event.CaretEvent;
 import javax.swing.event.CaretListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
-import com.formdev.flatlaf.FlatLaf;
-
 import org.fife.ui.autocomplete.AutoCompletion;
 import org.fife.ui.autocomplete.BasicCompletion;
 import org.fife.ui.autocomplete.CompletionProvider;
 import org.fife.ui.autocomplete.DefaultCompletionProvider;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
-import org.fife.ui.rsyntaxtextarea.Theme;
 import org.fife.ui.rsyntaxtextarea.folding.FoldParserManager;
 import org.fife.ui.rtextarea.RTextScrollPane;
 
@@ -79,8 +75,6 @@ public class SqlPanel extends JPanel {
 	// Constants
 	private final Logger LOGGER = Logger.getGlobal();
 	private static final int AUTO_COMPLETION_DELAY_MS = 1000;
-	private static final String FONT_NAME = Font.MONOSPACED;
-	private static final int FONT_SIZE = 13;
 	private static final int SQL_EDITOR_ROWS = 20;
 	private static final int SQL_EDITOR_COLS = 60;
 	private static final String PREF_NODE_NAME = LockDemo.class.getName();
@@ -92,6 +86,7 @@ public class SqlPanel extends JPanel {
 	private static final Color COLOR_CONNECTED = Color.GREEN;
 	private static final Color COLOR_IN_TRANSACTION = Color.YELLOW;
 	private static final Color COLOR_BUSY = Color.RED;
+	private static final Color COLOR_STATUS_TEXT = Color.BLACK;
 
 	// Default JDBC URLs. The H2 URL uses a named in-memory database, which both
 	// panels share (DB_CLOSE_DELAY=-1 keeps it alive while no connection is open),
@@ -188,27 +183,38 @@ public class SqlPanel extends JPanel {
 		sqlEditor.setCodeFoldingEnabled(true);
 		sqlEditor.setAntiAliasingEnabled(true);
 		sqlEditor.setToolTipText("Enter SQL text here");
-		sqlEditor.setFont(new Font(FONT_NAME, Font.PLAIN, FONT_SIZE));
 		setupSqlFormatting();
 		applyEditorTheme(sqlEditor);
 	}
 
 	/**
-		* Apply the RSyntaxTextArea theme (dark or default) matching the current look
-		* and feel, keeping the editor's font.
-		*/
+	 * Apply the selected color scheme and font to the given editor. The default
+	 * color scheme follows the current look and feel (dark or light).
+	 */
 	private void applyEditorTheme(RSyntaxTextArea editor) {
-		if (editor == null || editor.getSecondaryLanguageCount() <= 0) {
+		if (editor == null) {
 			return;
 		}
-		String name = FlatLaf.isLafDark() ? "dark.xml" : "default.xml";
-		try (InputStream in = Theme.class.getResourceAsStream("/org/fife/ui/rsyntaxtextarea/themes/" + name)) {
-			if (in != null) {
-				Theme.load(in).apply(editor);
-				editor.setFont(new Font(FONT_NAME, Font.PLAIN, FONT_SIZE));
-			}
-		} catch (Exception e) {
-			LOGGER.log(Level.WARNING, String.format("Failed to apply editor theme %s", name), e);
+		Font font = EditorAppearance.font();
+		try {
+			EditorAppearance.loadTheme(font).apply(editor);
+			// Theme.apply() sets the theme's base font, which is the one passed to load
+			editor.setFont(font);
+		} catch (IOException e) {
+			LOGGER.log(Level.WARNING, String.format("Failed to apply editor color scheme %s", EditorAppearance.schemeId()),
+					e);
+			editor.setFont(font);
+		}
+	}
+
+	/**
+	 * Apply the font and color scheme selected in {@link EditorAppearance} to the
+	 * SQL editor and the result area.
+	 */
+	public void applyEditorAppearance() {
+		applyEditorTheme(sqlEditor);
+		if (resultArea != null) {
+			resultArea.setFont(EditorAppearance.font());
 		}
 	}
 
@@ -218,7 +224,7 @@ public class SqlPanel extends JPanel {
 	private void createResultArea() {
 		resultArea = new JTextArea();
 		resultArea.setToolTipText("Displays SQL results");
-		resultArea.setFont(new Font(FONT_NAME, Font.PLAIN, FONT_SIZE));
+		resultArea.setFont(EditorAppearance.font());
 		resultArea.setEditable(false);
 
 		// Clear via context menu and Ctrl+L (works while focus is anywhere in this panel)
@@ -262,6 +268,8 @@ public class SqlPanel extends JPanel {
 	private void createStatusLabel() {
 		statusLabel = new JLabel("Disconnected");
 		statusLabel.setOpaque(true);
+		// The background colors are fixed, so the text color must not follow the (possibly light-on-dark) theme
+		statusLabel.setForeground(COLOR_STATUS_TEXT);
 		statusLabel.setBackground(COLOR_DISCONNECTED);
 		statusLabel.setToolTipText("Not connected to a database. Select a URL and click Connect.");
 		statusLabel.setHorizontalAlignment(SwingConstants.CENTER);
@@ -310,8 +318,10 @@ public class SqlPanel extends JPanel {
 
 				logAction("Run SQL statement in isolation level %s:%n%s", selectedIsolation, sql);
 				executor.setIsolationLevel(selectedIsolation.getIsolation());
+				// The controls are updated by the executor's events. Updating them here
+				// would reset the isolation level combo box to the level that the
+				// executor thread has not changed yet.
 				executor.execute(sql);
-				updateControlStates();
 			}
 		};
 	}
@@ -551,7 +561,7 @@ public class SqlPanel extends JPanel {
 			@Override
 			public void propertyChange(PropertyChangeEvent evt) {
 				if ("result".equals(evt.getPropertyName())) {
-					updateResultArea(evt.getNewValue());
+					updateResultArea(evt.getOldValue(), evt.getNewValue());
 				} else if ("connected".equals(evt.getPropertyName()) && (boolean) evt.getNewValue()) {
 					// Connecting is asynchronous: only now is it known that it succeeded.
 					setupAutoCompletion();
@@ -576,12 +586,19 @@ public class SqlPanel extends JPanel {
 	}
 
 	/**
-	 * Update the result area with new content.
+	 * Update the result area with new content. Text that was only appended is
+	 * appended to the area; replacing all of it again for every row would get slower
+	 * with every row.
 	 */
-	private void updateResultArea(Object newValue) {
+	private void updateResultArea(Object oldValue, Object newValue) {
 		if (newValue != null) {
 			String text = newValue.toString();
-			resultArea.setText(text);
+			if (oldValue != null && text.startsWith(oldValue.toString())
+					&& resultArea.getDocument().getLength() == oldValue.toString().length()) {
+				resultArea.append(text.substring(oldValue.toString().length()));
+			} else {
+				resultArea.setText(text);
+			}
 			resultArea.setCaretPosition(text.length());
 		}
 	}
@@ -1081,7 +1098,10 @@ public class SqlPanel extends JPanel {
 		updateAction.setEnabled(false);
 		executeAction.setEnabled(isNotBlank(getSelectedSQLStatement()));
 
-		isolationLevelComboBox.setSelectedItem(executor.getIsolationLevel());
+		IsolationLevel level = executor.getIsolationLevel();
+		if (level != null) {
+			isolationLevelComboBox.setSelectedItem(level);
+		}
 		isolationLevelComboBox.setEnabled(true);
 
 		connectAction.putValue(Action.NAME, "Disconnect");
