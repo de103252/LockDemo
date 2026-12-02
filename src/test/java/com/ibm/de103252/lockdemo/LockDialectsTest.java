@@ -18,6 +18,8 @@ class LockDialectsTest {
 		assertEquals("DerbyDialect",
 				LockDialects.forProduct("Apache Derby").orElseThrow().getClass().getSimpleName());
 		assertEquals("H2Dialect", LockDialects.forProduct("H2").orElseThrow().getClass().getSimpleName());
+		assertEquals("PostgresDialect",
+				LockDialects.forProduct("PostgreSQL").orElseThrow().getClass().getSimpleName());
 	}
 
 	@Test
@@ -62,5 +64,20 @@ class LockDialectsTest {
 		for (String column : new String[] { " LUWID", " STATE", " OBJECT" }) {
 			assertTrue(sql.contains(column), "missing column " + column);
 		}
+	}
+
+	/**
+	 * The PostgreSQL query cannot be run here without a server, so check that it
+	 * names the columns the renderer needs, and that it does not name another
+	 * column with MODE in its name.
+	 */
+	@Test
+	void postgresQueryProvidesRendererColumns() {
+		String sql = LockDialects.forProduct("PostgreSQL").orElseThrow().lockSql().toUpperCase();
+		for (String column : new String[] { " AS \"XID\"", " AS \"MODE\"", " AS \"STATE\"", " AS \"STATUS\"",
+				" AS \"TABLENAME\"", " AS \"LOCKNAME\"" }) {
+			assertTrue(sql.contains(column), "missing column" + column);
+		}
+		assertEquals(1, sql.split("AS \"[A-Z_]*MODE[A-Z_]*\"", -1).length - 1);
 	}
 }

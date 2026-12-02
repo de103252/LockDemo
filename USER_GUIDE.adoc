@@ -8,7 +8,7 @@
 :webfonts!:
 :source-highlighter: rouge
 :revdate: November 2026
-:description: User's guide for LockDemo, a tool for demonstrating database locking with Apache Derby, H2 and Db2 for z/OS.
+:description: User's guide for LockDemo, a tool for demonstrating database locking with Apache Derby, H2, PostgreSQL and Db2 for z/OS.
 
 [[introduction]]
 == Introduction
@@ -22,7 +22,7 @@ LockDemo is meant to demonstrate common locking scenarios, such as dirty reads, 
 This guide explains the tool itself.
 
 LockDemo supports *Apache Derby* and *H2*, each either *embedded* in the application or running as a *server*.
-It also supports *Db2 for z/OS* when you add the Db2 JDBC driver.
+It also supports *PostgreSQL* and *Db2 for z/OS* when you add the JDBC driver of the database.
 
 [[two-approaches]]
 === Two approaches to isolation: locking and MVCC
@@ -31,7 +31,7 @@ LockDemo is especially useful to compare the two common ways in which a database
 
 [cols="1,2,2"]
 |===
-| |Locking (Derby, Db2) |MVCC (H2)
+| |Locking (Derby, Db2) |MVCC (H2, PostgreSQL)
 
 |Readers and writers |Readers take shared locks, so they can block writers and be blocked by them. |Readers see a consistent committed version of the data, so they never block writers and are never blocked by them.
 |What you see in the lock display |Row and table locks (`S`, `X`, `U`, `IS`, `IX`) and `WAIT` rows for blocked statements. |Table locks only, and `WAIT` rows when two writers collide.
@@ -54,8 +54,8 @@ See <<h2-differences>>.
 
 * *Visual feedback*: locks are shown in real time, color-coded by lock mode and conflict state.
 * *Dual connections*: simulate two concurrent users in one window.
-* *Locking versus MVCC*: compare a lock-based database (Derby) with a multi-version database (H2) side by side, see <<two-approaches>>.
-* *Multiple databases*: works out of the box with Apache Derby and H2, both embedded or as a server, and with Db2 for z/OS when the Db2 JDBC driver is available.
+* *Locking versus MVCC*: compare a lock-based database (Derby) with a multi-version database (H2, PostgreSQL) side by side, see <<two-approaches>>.
+* *Multiple databases*: works out of the box with Apache Derby and H2, both embedded or as a server, and with PostgreSQL and Db2 for z/OS when the JDBC driver of the database is available.
 * *Script management*: open, edit and save SQL scripts that describe a test scenario.
 * *SQL editor*: syntax highlighting, line numbers, code folding and auto-completion.
 
@@ -72,7 +72,7 @@ See <<h2-differences>>.
 |Java |*JRE or JDK 21 or higher.* The application is compiled for Java 21 (`pom.xml`), so Java 11 and 17 cannot run it.
 |Memory |512 MB RAM or more
 |Operating system |Windows, macOS or Linux (a graphical desktop is required, because the user interface is built with Swing)
-|Databases |Apache Derby (embedded and network client driver included), H2 (included, embedded or TCP client), Db2 for z/OS (the Db2 JDBC driver is not included)
+|Databases |Apache Derby (embedded and network client driver included), H2 (included, embedded or TCP client), PostgreSQL (server; the PostgreSQL JDBC driver is not included), Db2 for z/OS (the Db2 JDBC driver is not included)
 |Build (optional) |Maven and a JDK 21 to build from source
 |===
 
@@ -91,7 +91,7 @@ This creates `target/lockdemo.jar` with all dependencies included.
 java -jar target/lockdemo.jar
 ----
 
-To use Db2, see <<troubleshooting-db2>>.
+To use Db2, see <<troubleshooting-db2>>. To use PostgreSQL, see <<troubleshooting-postgresql>>.
 
 === First launch
 
@@ -105,6 +105,7 @@ When you start LockDemo for the first time:
 * `jdbc:derby:derbyDB;create=true` (embedded Derby on disk)
 * `jdbc:derby://localhost:1527/DBIDB` (Derby network server)
 * `jdbc:h2:mem:lockdemo;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=60000` (shared in-memory H2)
+* `jdbc:postgresql://localhost:5432/postgres?user=postgres&options=-c%20lock_timeout%3D60000` (PostgreSQL server, needs the JDBC driver and a password)
 --
 . *No setup needed*: select an embedded URL, click *Connect* in both panels, and you can start testing.
 
@@ -235,6 +236,17 @@ For H2, connect both panels to the *same named* database.
 Add `;USER=...;PASSWORD=...` to the URL if the database was created with credentials.
 See <<h2-differences>>.
 
+*PostgreSQL (server):*
+
+----
+jdbc:postgresql://localhost:5432/postgres?user=postgres&options=-c%20lock_timeout%3D60000
+----
+
+PostgreSQL has no embedded mode, so a server must be running.
+The JDBC driver is not part of LockDemo and has to be supplied, see <<troubleshooting-postgresql>>.
+Connect both panels to the *same database* with the *same user*, and put the user and the password into the URL (`&user=...&password=...`).
+See <<postgresql-differences>>.
+
 *Db2 for z/OS:*
 
 ----
@@ -282,7 +294,7 @@ Choose from the four standard JDBC isolation levels:
 NOTE: Derby uses its own names for the levels. The mapping is: Read uncommitted = `UR`, Read committed = `CS`, Repeatable Read = `RS`, Serializable = `RR`.
 Db2 uses the same abbreviations.
 You can also override the level for a single statement with `WITH UR`, `WITH CS`, `WITH RS` or `WITH RR` on Derby and Db2.
-H2 has no such clause, so use the drop-down.
+H2 and PostgreSQL have no such clause, so use the drop-down.
 
 [[manual-transaction-control]]
 ==== Manual transaction control
@@ -425,6 +437,8 @@ The renderer finds the columns by name: `XID` or `LUWID`, `MODE`, `STATE`, `STAT
 
 *H2:* `XID`, `TYPE`, `MODE`, `TABLENAME`, `LOCKNAME`, `STATE`, `STATUS` and `SQL_TEXT`, see <<h2-differences>>.
 
+*PostgreSQL:* `XID`, `TYPE`, `MODE`, `TABLENAME`, `LOCKNAME`, `STATE`, `STATUS`, `PG_LOCK` (the original lock mode) and `SQL_TEXT`, see <<postgresql-differences>>.
+
 *Db2 for z/OS:* `ACQUIRED_TS`, `LUWID`, `SSID`, `SUBTYPE` (lock type such as row lock or page lock), `DURATION`, `STATE` (the lock state, for example `IS`, `IX`, `S`, `U`, `SIX`, `X`), `DBNAME`, `OBJECT` and `PAGENUM_OR_RID`.
 The data comes from the `BLOCKING_THREADS` table function and is limited to the current SQL ID and to non-catalog databases (`DSNDB%` is excluded).
 
@@ -482,6 +496,34 @@ Write/write conflicts and deadlocks do.
 Both panels must use the same credentials.
 * H2 has no `WITH UR/CS/RS/RR` clause. Use the *Isolation* drop-down.
 * The default `LOCK_TIMEOUT` of H2 is two seconds. The default URL sets 60000 ms, which is similar to Derby's default, so blocked statements stay visible long enough to observe them.
+
+[[postgresql-differences]]
+=== PostgreSQL differences
+
+PostgreSQL uses multi-version concurrency control (MVCC), like H2, so the lock display differs from Derby and Db2:
+
+* Only *table locks* are shown, from `pg_locks`. Row locks are stored in the row itself and are not listed. Locks on indexes and on system schemas are not listed either.
+* The modes of PostgreSQL are mapped to the modes of the color coding. The column `PG_LOCK` shows the original mode.
++
+[cols="1,2"]
+|===
+|Mode in LockDemo |PostgreSQL mode
+
+|`IS` |`AccessShareLock` (`SELECT`), `RowShareLock` (`SELECT FOR UPDATE`)
+|`IX` |`RowExclusiveLock` (`INSERT`, `UPDATE`, `DELETE`)
+|`U` |`ShareUpdateExclusiveLock` (`VACUUM`, `CREATE INDEX CONCURRENTLY`)
+|`S` |`ShareLock` (`CREATE INDEX`, `LOCK TABLE ... IN SHARE MODE`)
+|`SIX` |`ShareRowExclusiveLock`
+|`X` |`ExclusiveLock`, `AccessExclusiveLock` (`DROP TABLE`, `ALTER TABLE`, `LOCK TABLE`)
+|===
+* A statement that waits for a *row* lock is shown as a *WAIT* (orange) row on the table that it and its blocker modify. A request for a *table* lock that cannot be granted, for example `LOCK TABLE`, is shown as `WAIT` with its real mode.
+When the blocker commits or rolls back, the waiting statement continues.
+* Readers do not block writers, so most Derby and Db2 scenarios that rely on shared locks do not block on PostgreSQL. Write/write conflicts, `SELECT ... FOR UPDATE` and deadlocks do.
+* The transaction ID (`XID`) is the process ID of the server process (`pg_backend_pid()`).
+* Read uncommitted behaves like Read committed. At Repeatable Read and Serializable, an update of a row that another transaction changed and committed fails with `could not serialize access`.
+* PostgreSQL has no `WITH UR/CS/RS/RR` clause. Use the *Isolation* drop-down.
+* The default of `lock_timeout` is 0, which means that a statement waits forever. The default URL sets 60000 ms. A deadlock is detected after one second (`deadlock_timeout`) and one of the statements fails.
+* The statement text (`SQL_TEXT`) of a session is shown only to the same user, or to members of `pg_read_all_stats`. Use the same user on both panels.
 
 === Real-time updates
 
@@ -783,6 +825,34 @@ java -cp lockdemo.jar;db2jcc4.jar;db2jcc_license_cisuz.jar com.ibm.de103252.lock
 
 NOTE: LockDemo can show locks only for Db2 for z/OS, because the lock query uses the `BLOCKING_THREADS` table function.
 
+[[troubleshooting-postgresql]]
+==== Problem: Cannot connect to PostgreSQL
+
+*Symptoms:*
+
+* "No suitable driver found for jdbc:postgresql:..."
+* "Connection refused", or a connection timeout
+* "The server requested SCRAM-based authentication, but no password was provided"
+* A blocked statement never ends
+
+*Solutions:*
+
+. *Add the PostgreSQL driver*. It is not part of LockDemo. Download it from https://jdbc.postgresql.org/ and copy it into the *same directory as `lockdemo.jar`* under the name `postgresql.jar`, which is listed in the manifest. Then start with `java -jar lockdemo.jar`.
+Alternatively, put it on the class path yourself:
++
+[source,bash]
+----
+# Linux and macOS
+java -cp lockdemo.jar:postgresql-42.7.7.jar com.ibm.de103252.lockdemo.LockDemo
+# Windows
+java -cp lockdemo.jar;postgresql-42.7.7.jar com.ibm.de103252.lockdemo.LockDemo
+----
+. *Check the server*: it must be running and accept TCP connections on the host and the port of the URL (default 5432). Check `listen_addresses` and `pg_hba.conf`.
+. *Add the credentials to the URL*: `jdbc:postgresql://localhost:5432/postgres?user=me&password=secret`. The URL is the only place for them. LockDemo does not ask for a password. Both panels, and the lock display, use the same URL.
+. *Set a lock timeout*: add `options=-c%20lock_timeout%3D60000` to the URL. Without it, PostgreSQL lets a blocked statement wait forever.
+. *Statement is `<insufficient privilege>`*: PostgreSQL shows the statement of other sessions only to the same user, so use the same user on both panels.
+. *Aborted transaction*: after an error, PostgreSQL ends the transaction. LockDemo rolls it back for you.
+
 === SQL execution issues
 
 ==== Problem: The Execute button is disabled
@@ -828,8 +898,9 @@ NOTE: LockDemo can show locks only for Db2 for z/OS, because the lock query uses
 
 . *Connect the left panel*: the lock display uses the URL of the left panel. Without a left connection, nothing is shown.
 . *Open a transaction*: run a statement and do not commit. Locks are shown only while they exist.
-. *Check the database*: lock queries exist for Derby, H2 and Db2 for z/OS only.
+. *Check the database*: lock queries exist for Derby, H2, PostgreSQL and Db2 for z/OS only.
 . *H2*: make sure that you connect with the user that created the database.
+. *PostgreSQL*: connect both panels to the same database with the same user. Row locks are not listed, only table locks. See <<postgresql-differences>>.
 
 ==== Problem: Lock colors not showing
 
@@ -1014,6 +1085,28 @@ SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ COMMITTED;
 SELECT * FROM INFORMATION_SCHEMA.SESSIONS;
 SELECT * FROM INFORMATION_SCHEMA.LOCKS;
 ----
+
+=== PostgreSQL-specific SQL
+
+[source,sql]
+----
+-- Lock a table explicitly
+LOCK TABLE table_name IN SHARE MODE;
+
+-- Lock rows explicitly, and do not wait for them
+SELECT * FROM table_name WHERE id = 1 FOR UPDATE NOWAIT;
+SELECT * FROM table_name FOR UPDATE SKIP LOCKED;
+
+-- Set the isolation level of the current transaction
+-- (it must be the first statement of the transaction)
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+
+-- Show the locks and the sessions
+SELECT * FROM pg_locks;
+SELECT pid, state, wait_event_type, query, pg_blocking_pids(pid) FROM pg_stat_activity;
+----
+
+NOTE: In LockDemo, use the *Isolation* drop-down instead of `SET TRANSACTION`.
 
 === Db2-specific SQL
 
@@ -1254,7 +1347,7 @@ LockDemo is designed for testing and education. Use caution if you connect it to
 *Does LockDemo modify my database?*::
 Only if you execute statements that change data. Use a test database.
 
-*Can I connect to other databases besides Derby, H2 and Db2 for z/OS?*::
+*Can I connect to other databases besides Derby, H2, PostgreSQL and Db2 for z/OS?*::
 The lock queries are database specific. Other databases may work for SQL execution, but the lock display is not available for them.
 
 === Technical questions
@@ -1263,7 +1356,7 @@ The lock queries are database specific. Other databases may work for SQL executi
 Connect the left panel, run a statement, and do not commit. Locks exist only while a transaction is open.
 
 *What is the difference between STATE and STATUS?*::
-On Derby and H2, `STATE` is the lock state (`GRANT` or `WAIT`) and `STATUS` is the state of the transaction (`ACTIVE` or `IDLE`).
+On Derby, H2 and PostgreSQL, `STATE` is the lock state (`GRANT` or `WAIT`) and `STATUS` is the state of the transaction (`ACTIVE` or `IDLE`).
 On Db2, `STATE` contains the lock state of the object (for example `IX` or `X`).
 
 *Why does a read block on Derby but not on H2?*::
@@ -1313,6 +1406,7 @@ No. It is designed to help you understand lock behavior.
 
 * *Apache Derby documentation*: https://db.apache.org/derby/docs/
 * *H2 documentation*: https://h2database.com/html/advanced.html
+* *PostgreSQL documentation*: https://www.postgresql.org/docs/current/explicit-locking.html
 * *Db2 for z/OS documentation*: https://www.ibm.com/docs/en/db2-for-zos
 * *SQL standard*: ISO/IEC 9075
 * *Book*: "Transaction Processing: Concepts and Techniques" by Gray and Reuter
@@ -1340,10 +1434,11 @@ Contributions are welcome. Areas for improvement:
 * SQL editor with syntax highlighting, line numbers, code folding and auto-completion
 * Theme support (FlatLaf and JDK look and feels)
 * Transaction control and four isolation levels
-* Apache Derby, H2 and Db2 for z/OS support
+* Apache Derby, H2, PostgreSQL and Db2 for z/OS support
 
 *Recent additions:*
 
+* PostgreSQL support (the JDBC driver has to be supplied), including a lock display for MVCC
 * H2 support, including a lock display for MVCC
 * Code folding for SQL
 * Result area *Clear* function (kbd:[Ctrl+L])

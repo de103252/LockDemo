@@ -17,7 +17,7 @@ public final class LockDialects {
 	 * not be shared between connections.
 	 */
 	private static final List<Supplier<LockDialect>> ALL = List.of(Db2Dialect::new, DerbyDialect::new,
-			H2Dialect::new);
+			H2Dialect::new, PostgresDialect::new);
 
 	private LockDialects() {
 	}
@@ -316,6 +316,142 @@ public final class LockDialects {
 		@Override
 		public boolean supports(String productName) {
 			return "H2".equals(productName);
+		}
+
+		@Override
+		public String lockSql() {
+			return LOCK_SQL;
+		}
+
+		@Override
+		public String transactionIdSql() {
+			return XID_SQL;
+		}
+	}
+
+	/**
+	 * {@link LockDialect} for PostgreSQL.
+	 * <p>
+	 * PostgreSQL needs a server and a JDBC driver that is not part of the
+	 * application.
+	 */
+	private static final class PostgresDialect implements LockDialect {
+
+		//@formatter:off
+		/**
+		 * The backend process id identifies the transaction and matches the XID column
+		 * of {@link #LOCK_SQL}, which is {@code pg_locks.pid}. The transaction id of
+		 * PostgreSQL (txid_current) is not used: it is only assigned when a
+		 * transaction writes, and read-only transactions would have none.
+		 */
+		private static final String XID_SQL = """
+				select 42, cast(pg_backend_pid() as varchar(20))
+				""";
+
+		/**
+		 * Lock monitoring for PostgreSQL.
+		 * <p>
+		 * PostgreSQL differs from Derby and Db2 in what it exposes:
+		 * <ul>
+		 * <li>Only <em>table</em> locks are listed in {@code pg_locks}. Row locks are
+		 * stored in the row itself and have no entry. The lock modes of PostgreSQL are
+		 * mapped to the modes that {@link LockStateRenderer} knows: AccessShare and
+		 * RowShare are IS, RowExclusive is IX, ShareUpdateExclusive is U, Share is S,
+		 * ShareRowExclusive is SIX, and Exclusive and AccessExclusive are X. The
+		 * original mode is shown in the column PG_LOCK. The name of that column must
+		 * not contain MODE, because the renderer looks for that.</li>
+		 * <li>A request for a table lock that cannot be granted (for example LOCK
+		 * TABLE) is listed with granted = false, which is shown as STATE = WAIT.</li>
+		 * <li>A statement that waits for a <em>row</em> lock has no such entry. It is
+		 * recognized by the wait event type Lock of its session, and
+		 * pg_blocking_pids names the sessions that it waits for. The second part of
+		 * the query shows such a session as STATE = WAIT on the tables where it and
+		 * its blocker hold row-level table locks, so that the existing conflict
+		 * highlighting applies.</li>
+		 * <li>pg_stat_activity shows the statement of another session only to the same
+		 * role (or to members of pg_read_all_stats), so connect both panels with the
+		 * same user.</li>
+		 * </ul>
+		 * Locks of system schemas, of indexes, and of the session that runs this query
+		 * are not listed.
+		 * <p>
+		 * All text columns are CAST to a bounded VARCHAR, because PostgreSQL types text
+		 * with an unbounded length, and {@code Executor#colToString} pads every value
+		 * to the column display size. The column labels are quoted, because PostgreSQL
+		 * would otherwise return them in lower case.
+		 */
+		private static final String LOCK_SQL = """
+				SELECT L.PID AS "XID"
+				     , CAST('TABLE' AS VARCHAR(5)) AS "TYPE"
+				     , CAST(CASE L.MODE
+				                 WHEN 'AccessShareLock' THEN 'IS'
+				                 WHEN 'RowShareLock' THEN 'IS'
+				                 WHEN 'RowExclusiveLock' THEN 'IX'
+				                 WHEN 'ShareUpdateExclusiveLock' THEN 'U'
+				                 WHEN 'ShareLock' THEN 'S'
+				                 WHEN 'ShareRowExclusiveLock' THEN 'SIX'
+				                 ELSE 'X' END AS VARCHAR(3)) AS "MODE"
+				     , CAST(N.NSPNAME || '.' || C.RELNAME AS VARCHAR(50)) AS "TABLENAME"
+				     , CAST('TABLE' AS VARCHAR(5)) AS "LOCKNAME"
+				     , CAST(CASE WHEN L.GRANTED THEN 'GRANT' ELSE 'WAIT' END AS VARCHAR(5)) AS "STATE"
+				     , CAST(CASE WHEN A.STATE = 'idle' THEN 'IDLE' ELSE 'ACTIVE' END AS VARCHAR(6)) AS "STATUS"
+				     , CAST(L.MODE AS VARCHAR(24)) AS "PG_LOCK"
+				     , CAST(A.QUERY AS VARCHAR(60)) AS "SQL_TEXT"
+				  FROM PG_LOCKS L
+				  JOIN PG_CLASS C
+				    ON C.OID = L.RELATION
+				  JOIN PG_NAMESPACE N
+				    ON N.OID = C.RELNAMESPACE
+				  JOIN PG_STAT_ACTIVITY A
+				    ON A.PID = L.PID
+				 WHERE L.LOCKTYPE = 'relation'
+				   AND L.DATABASE = (SELECT OID FROM PG_DATABASE WHERE DATNAME = CURRENT_DATABASE())
+				   AND L.PID <> PG_BACKEND_PID()
+				   AND C.RELKIND IN ('r', 'p')
+				   AND N.NSPNAME NOT IN ('pg_catalog', 'information_schema')
+				 UNION ALL
+				SELECT W.PID
+				     , CAST('TABLE' AS VARCHAR(5))
+				     , CAST('X' AS VARCHAR(3))
+				     , CAST(N.NSPNAME || '.' || C.RELNAME AS VARCHAR(50))
+				     , CAST('TABLE' AS VARCHAR(5))
+				     , CAST('WAIT' AS VARCHAR(5))
+				     , CAST('ACTIVE' AS VARCHAR(6))
+				     , CAST(W.MODE AS VARCHAR(24))
+				     , CAST(A.QUERY AS VARCHAR(60))
+				  FROM PG_LOCKS W
+				  JOIN PG_STAT_ACTIVITY A
+				    ON A.PID = W.PID
+				  JOIN PG_CLASS C
+				    ON C.OID = W.RELATION
+				  JOIN PG_NAMESPACE N
+				    ON N.OID = C.RELNAMESPACE
+				 WHERE W.LOCKTYPE = 'relation'
+				   AND W.GRANTED
+				   AND W.MODE IN ('RowShareLock', 'RowExclusiveLock')
+				   AND W.DATABASE = (SELECT OID FROM PG_DATABASE WHERE DATNAME = CURRENT_DATABASE())
+				   AND W.PID <> PG_BACKEND_PID()
+				   AND C.RELKIND IN ('r', 'p')
+				   AND N.NSPNAME NOT IN ('pg_catalog', 'information_schema')
+				   AND A.WAIT_EVENT_TYPE = 'Lock'
+				   AND NOT EXISTS (SELECT 1 FROM PG_LOCKS U
+				                    WHERE U.PID = W.PID AND U.LOCKTYPE = 'relation' AND NOT U.GRANTED)
+				   AND EXISTS (SELECT 1 FROM PG_LOCKS H
+				                WHERE H.LOCKTYPE = 'relation'
+				                  AND H.DATABASE = W.DATABASE
+				                  AND H.RELATION = W.RELATION
+				                  AND H.GRANTED
+				                  AND H.MODE IN ('RowShareLock', 'RowExclusiveLock')
+				                  AND H.PID = ANY (PG_BLOCKING_PIDS(W.PID)))
+				 ORDER BY "XID"
+				        , "TABLENAME"
+				        , "MODE" DESC
+				""";
+		//@formatter:on
+
+		@Override
+		public boolean supports(String productName) {
+			return "PostgreSQL".equals(productName);
 		}
 
 		@Override

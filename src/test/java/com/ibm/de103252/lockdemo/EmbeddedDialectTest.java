@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 /**
  * Runs the lock queries of the dialects against real in-memory databases, to
@@ -87,7 +88,8 @@ class EmbeddedDialectTest {
 			try (PreparedStatement ps = observer.prepareStatement(dialect.lockSql());
 					ResultSet rs = ps.executeQuery()) {
 				while (rs.next()) {
-					found |= xid.equals(rs.getString("XID")) && rs.getString("TABLENAME").contains("LOCKTEST");
+					found |= xid.equals(rs.getString("XID"))
+							&& rs.getString("TABLENAME").toUpperCase(Locale.ROOT).contains("LOCKTEST");
 				}
 			}
 			observer.commit();
@@ -152,6 +154,47 @@ class EmbeddedDialectTest {
 			execute(holder, "insert into locktest values (1, 1)");
 			holder.commit();
 			execute(holder, "update locktest set v = 2 where id = 1");
+		}
+	}
+
+	/**
+	 * Needs a running PostgreSQL server and its JDBC driver, which is not a
+	 * dependency of the project. It runs only if the system property
+	 * {@value #POSTGRES_URL_PROPERTY} holds the JDBC URL, including user and
+	 * password, and the driver is on the class path.
+	 */
+	static final String POSTGRES_URL_PROPERTY = "lockdemo.test.postgres.url";
+
+	@Nested
+	@EnabledIfSystemProperty(named = POSTGRES_URL_PROPERTY, matches = ".+")
+	class PostgreSQL extends Base {
+
+		@Override
+		String url() {
+			return System.getProperty(POSTGRES_URL_PROPERTY);
+		}
+
+		@Override
+		String product() {
+			return "PostgreSQL";
+		}
+
+		@Override
+		void createTableAndLockRow() throws SQLException {
+			execute(holder, "drop table if exists locktest");
+			execute(holder, "create table locktest (id int primary key, v int)");
+			execute(holder, "insert into locktest values (1, 1)");
+			holder.commit();
+			execute(holder, "update locktest set v = 2 where id = 1");
+		}
+
+		@Override
+		@AfterEach
+		void disconnect() throws SQLException {
+			super.disconnect();
+			try (Connection c = DriverManager.getConnection(url()); Statement s = c.createStatement()) {
+				s.execute("drop table if exists locktest");
+			}
 		}
 	}
 

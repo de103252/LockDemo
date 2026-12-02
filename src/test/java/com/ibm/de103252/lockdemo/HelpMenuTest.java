@@ -77,6 +77,7 @@ class HelpMenuTest {
 		assertTrue(message.contains("Database Lock Demo"));
 		assertTrue(message.contains("Apache Derby"));
 		assertTrue(message.contains("H2"));
+		assertTrue(message.contains("PostgreSQL"));
 		assertTrue(message.contains("Db2 for z/OS"));
 	}
 

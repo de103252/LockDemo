@@ -44,7 +44,7 @@
 							<mainClass>${main.class}</mainClass>
 						</manifest>
 						<manifestEntries>
-							<Class-Path>db2jcc4.jar db2jcc_license_cisuz.jar</Class-Path>
+							<Class-Path>db2jcc4.jar db2jcc_license_cisuz.jar postgresql.jar</Class-Path>
 						</manifestEntries>
 					</archive>
 				</configuration>

@@ -72,6 +72,7 @@ class ScriptManagerTest {
 		assertTrue(Files.isRegularFile(dir.resolve("H2/00 Setup.sql")));
 		assertTrue(Files.isRegularFile(dir.resolve("Derby/01 Demo.sql")));
 		assertTrue(Files.isRegularFile(dir.resolve("Db2/01.sql")));
+		assertTrue(Files.isRegularFile(dir.resolve("PostgreSQL/00 Setup.sql")));
 		assertEquals(dir, ScriptManager.extractResources());
 	}
 

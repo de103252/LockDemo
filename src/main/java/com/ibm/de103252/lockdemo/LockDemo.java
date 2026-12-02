@@ -529,7 +529,7 @@ public class LockDemo {
 
 		JLabel descLabel = new JLabel("<html>"
 				+ "<p style='margin:0 0 6px 0;'>A graphical tool for demonstrating and exploring database locking<br>"
-				+ "and transaction isolation with <b>Apache Derby</b>, <b>H2</b>, and <b>Db2 for z/OS</b>.</p>"
+				+ "and transaction isolation with <b>Apache Derby</b>, <b>H2</b>, <b>PostgreSQL</b>, and <b>Db2 for z/OS</b>.</p>"
 				+ "<p style='margin:0;'>Execute concurrent SQL statements across dual connection panels<br>"
 				+ "and monitor active lock states in real time.</p>"
 				+ "</html>");
@@ -595,7 +595,7 @@ public class LockDemo {
 				+ "<h2 style='margin:0 0 4px 0;'>Database Lock Demo</h2>"
 				+ "<p style='margin:0 0 8px 0;'><b>Version " + getVersion() + "</b></p>"
 				+ "<p style='margin:0 0 6px 0;'>A graphical tool for demonstrating and exploring database locking<br>"
-				+ "and transaction isolation with <b>Apache Derby</b>, <b>H2</b>, and <b>Db2 for z/OS</b>.</p>"
+				+ "and transaction isolation with <b>Apache Derby</b>, <b>H2</b>, <b>PostgreSQL</b>, and <b>Db2 for z/OS</b>.</p>"
 				+ "<p style='margin:0;'>Execute concurrent SQL statements across dual connection panels<br>"
 				+ "and monitor active lock states in real time.</p>"
 				+ "</html>";

@@ -92,10 +92,14 @@ public class SqlPanel extends JPanel {
 	// Default JDBC URLs. The H2 URL uses a named in-memory database, which both
 	// panels share (DB_CLOSE_DELAY=-1 keeps it alive while no connection is open),
 	// and a lock timeout similar to Derby's default of 60 seconds so that blocked
-	// statements stay visible in the lock display.
+	// statements stay visible in the lock display. The PostgreSQL URL sets the
+	// same lock timeout (options=-c lock_timeout=60000, URL-encoded). It names a
+	// user but no password: the user has to add the password, and the JDBC driver
+	// has to be supplied.
 	private static final String[] DEFAULT_URLS = { "jdbc:derby:memory:derbyDB;create=true",
 			"jdbc:derby:derbyDB;create=true", "jdbc:derby://localhost:1527/DBIDB",
-			"jdbc:h2:mem:lockdemo;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=60000" };
+			"jdbc:h2:mem:lockdemo;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=60000",
+			"jdbc:postgresql://localhost:5432/postgres?user=postgres&options=-c%20lock_timeout%3D60000" };
 
 	static {
 		FoldParserManager.get().addFoldParserMapping(SyntaxConstants.SYNTAX_STYLE_SQL, new SqlFoldParser(true));
