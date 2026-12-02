@@ -571,7 +571,7 @@ Save your scripts before you exit.
 
 ==== Sample scripts
 
-The scenarios are packaged in the application jar (source: `src/main/resources/scripts`). Open them with *File > Open Example...*, which lists them in a dialog. The script has no file, so *Save* asks for a file name.
+The scenarios are packaged in the application jar (source: `src/main/resources/scripts`). Open them with *File > Open Example...*, which shows them in a regular file dialog (as copies in a temporary directory that is deleted when you exit). The script has no file of its own, so *Save* asks for a file name.
 
 [cols="1,3"]
 |===

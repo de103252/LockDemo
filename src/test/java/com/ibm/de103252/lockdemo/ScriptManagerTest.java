@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -64,24 +67,25 @@ class ScriptManagerTest {
 	}
 
 	@Test
-	void listsThePackagedScripts() throws IOException {
-		List<String> names = ScriptManager.listResources();
-		assertTrue(names.contains("H2/00 Setup.sql"), names.toString());
-		assertTrue(names.contains("Derby/01 Demo.sql"), names.toString());
-		assertEquals(names.stream().sorted().toList(), names);
+	void extractsThePackagedScripts() throws IOException {
+		Path dir = ScriptManager.extractResources();
+		assertTrue(Files.isRegularFile(dir.resolve("H2/00 Setup.sql")));
+		assertTrue(Files.isRegularFile(dir.resolve("Derby/01 Demo.sql")));
+		assertTrue(Files.isRegularFile(dir.resolve("Db2/01.sql")));
+		assertEquals(dir, ScriptManager.extractResources());
 	}
 
 	@Test
-	void loadsAPackagedScriptWithoutAFile() throws IOException {
+	void loadsACopyWithoutRememberingTheFile() throws IOException {
 		ScriptManager manager = new ScriptManager();
-		String content = manager.loadResource("H2/00 Setup.sql");
+		String content = manager.loadCopy(ScriptManager.extractResources().resolve("H2/00 Setup.sql").toFile());
 		assertFalse(content.isBlank());
 		assertNull(manager.getCurrentFile());
 		assertFalse(manager.isModified(content));
 	}
 
 	@Test
-	void missingPackagedScriptIsAnError() {
-		assertThrows(IOException.class, () -> new ScriptManager().loadResource("nope.sql"));
+	void missingCopyIsAnError() {
+		assertThrows(IOException.class, () -> new ScriptManager().loadCopy(new File("nope.sql")));
 	}
 }

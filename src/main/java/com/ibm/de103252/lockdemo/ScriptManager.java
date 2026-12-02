@@ -2,7 +2,6 @@ package com.ibm.de103252.lockdemo;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -17,7 +16,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.prefs.Preferences;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -29,6 +27,7 @@ public class ScriptManager {
     private String lastLoadedContent;
     private static final String PREF_LAST_DIRECTORY = "lastDirectory";
     static final String RESOURCE_ROOT = "/scripts";
+    private static Path extractedDirectory;
     
     /**
      * Load a SQL script from a file.
@@ -53,60 +52,70 @@ public class ScriptManager {
     }
     
     /**
-     * Load a SQL script that is packaged as a resource below {@value #RESOURCE_ROOT}.
-     * The script has no file, so it cannot be saved back; Save then asks for a file name.
+     * Load a SQL script from a copy of a packaged script (see {@link #extractResources()}).
+     * The copy is not a file of the user, so it is not remembered as the current file
+     * (Save then asks for a file name) and its directory is not saved as the last directory.
      *
-     * @param name The name of the script as returned by {@link #listResources()}
-     * @return The content of the script
-     * @throws IOException if the resource does not exist or cannot be read
+     * @param file The copy to load
+     * @return The content of the file
+     * @throws IOException if the file cannot be read
      */
-    public String loadResource(String name) throws IOException {
-        try (InputStream in = ScriptManager.class.getResourceAsStream(RESOURCE_ROOT + "/" + name)) {
-            if (in == null) {
-                throw new IOException(String.format("Resource does not exist: %s", name));
-            }
-            String content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            clearCurrentFile();
-            lastLoadedContent = content;
-            return content;
-        }
+    public String loadCopy(File file) throws IOException {
+        String content = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+        clearCurrentFile();
+        lastLoadedContent = content;
+        return content;
     }
 
     /**
-     * List the SQL scripts that are packaged as resources below {@value #RESOURCE_ROOT},
-     * whether they are in a directory (IDE, tests) or in a jar.
+     * Copy the scripts that are packaged below {@value #RESOURCE_ROOT} to a temporary
+     * directory, so that they can be chosen in a regular file dialog. This works whether
+     * the resources are in a directory (IDE, tests) or in a jar. The directory is created
+     * once per session and deleted when the JVM exits.
      *
-     * @return The names of the scripts, relative to the resource root and with "/"
-     *         as separator, in alphabetical order
-     * @throws IOException if the resources cannot be scanned
+     * @return The temporary directory that contains the copies
+     * @throws IOException if the scripts cannot be copied
      */
-    public static List<String> listResources() throws IOException {
+    public static synchronized Path extractResources() throws IOException {
+        if (extractedDirectory != null && Files.isDirectory(extractedDirectory)) {
+            return extractedDirectory;
+        }
         URL root = ScriptManager.class.getResource(RESOURCE_ROOT);
         if (root == null) {
-            return new ArrayList<>();
+            throw new IOException("The application contains no example scripts");
         }
+        Path target = Files.createTempDirectory("lockdemo-scripts");
+        target.toFile().deleteOnExit();
         try {
             URI uri = root.toURI();
             if ("jar".equals(uri.getScheme())) {
                 try (FileSystem fs = FileSystems.newFileSystem(uri, Map.of())) {
-                    return scan(fs.getPath(RESOURCE_ROOT));
+                    copyTree(fs.getPath(RESOURCE_ROOT), target);
                 } catch (FileSystemAlreadyExistsException e) {
-                    return scan(FileSystems.getFileSystem(uri).getPath(RESOURCE_ROOT));
+                    copyTree(FileSystems.getFileSystem(uri).getPath(RESOURCE_ROOT), target);
                 }
+            } else {
+                copyTree(Path.of(uri), target);
             }
-            return scan(Path.of(uri));
         } catch (URISyntaxException e) {
             throw new IOException(e);
         }
+        extractedDirectory = target;
+        return target;
     }
 
-    private static List<String> scan(Path root) throws IOException {
-        try (Stream<Path> files = Files.walk(root)) {
-            return files.filter(Files::isRegularFile)
-                    .filter(p -> hasSqlExtension(p.getFileName().toString()))
-                    .map(p -> root.relativize(p).toString().replace('\\', '/'))
-                    .sorted()
-                    .collect(Collectors.toList());
+    /** Copy the tree, and register every copy for deletion; parents are registered before their children. */
+    private static void copyTree(Path source, Path target) throws IOException {
+        try (Stream<Path> paths = Files.walk(source)) {
+            for (Path p : (Iterable<Path>) paths::iterator) {
+                Path copy = target.resolve(source.relativize(p).toString());
+                if (Files.isDirectory(p)) {
+                    Files.createDirectories(copy);
+                } else {
+                    Files.copy(p, copy);
+                }
+                copy.toFile().deleteOnExit();
+            }
         }
     }
 
@@ -379,11 +388,10 @@ public class ScriptManager {
      * @return true if the file has a SQL extension
      */
     public static boolean isSqlFile(File file) {
-        return file != null && hasSqlExtension(file.getName());
-    }
-
-    private static boolean hasSqlExtension(String fileName) {
-        String name = fileName.toLowerCase();
+        if (file == null) {
+            return false;
+        }
+        String name = file.getName().toLowerCase();
         return Arrays.stream(getSqlFileExtensions())
                      .anyMatch(ext -> name.endsWith("." + ext));
     }

@@ -13,7 +13,7 @@ import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.io.IOException;
-import java.util.List;
+import java.nio.file.Path;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.BackingStoreException;
@@ -838,43 +838,36 @@ public class SqlPanel extends JPanel {
 	}
 
 	/**
-	 * Let the user choose one of the example scripts packaged in the jar and load it
-	 * into the editor.
+	 * Let the user choose one of the example scripts packaged in the jar in a regular
+	 * file dialog and load it into the editor. The dialog shows copies of the scripts
+	 * in a temporary directory.
 	 */
 	public void openResourceScript() {
 		if (!checkUnsavedChanges("opening a new file")) {
 			return;
 		}
 
-		List<String> names;
+		Path examples;
 		try {
-			names = ScriptManager.listResources();
+			examples = ScriptManager.extractResources();
 		} catch (IOException e) {
-			showErrorDialog(String.format("Error listing the example scripts: %s", e.getMessage()));
-			LOGGER.log(Level.SEVERE, "Failed to list the packaged scripts", e);
-			return;
-		}
-		if (names.isEmpty()) {
-			showInfoDialog("There are no example scripts.");
+			showErrorDialog(String.format("Error preparing the example scripts: %s", e.getMessage()));
+			LOGGER.log(Level.SEVERE, "Failed to extract the packaged scripts", e);
 			return;
 		}
 
-		Object choice = JOptionPane.showInputDialog(this, "Choose an example script:", "Open Example Script",
-				JOptionPane.QUESTION_MESSAGE, null, names.toArray(), names.get(0));
-		if (choice != null) {
-			loadScriptResource(choice.toString());
-		}
-	}
+		JFileChooser fileChooser = createFileChooser();
+		fileChooser.setCurrentDirectory(examples.toFile());
+		fileChooser.setDialogTitle("Open Example Script");
 
-	/**
-	 * Load a packaged script into the editor.
-	 */
-	private void loadScriptResource(String name) {
-		try {
-			setEditorText(scriptManager.loadResource(name));
-		} catch (IOException e) {
-			showErrorDialog(String.format("Error loading script: %s", e.getMessage()));
-			LOGGER.log(Level.SEVERE, String.format("Failed to load packaged script: %s", name), e);
+		if (fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+			File file = fileChooser.getSelectedFile();
+			try {
+				setEditorText(scriptManager.loadCopy(file));
+			} catch (IOException e) {
+				showErrorDialog(String.format("Error loading script: %s", e.getMessage()));
+				LOGGER.log(Level.SEVERE, String.format("Failed to load example script: %s", file), e);
+			}
 		}
 	}
 
