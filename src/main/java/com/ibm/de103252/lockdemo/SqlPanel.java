@@ -644,9 +644,11 @@ public class SqlPanel extends JPanel {
 	}
 
 	/**
-	 * Marks the statement with a translucent tint of the editor's text color, which
-	 * stands out from the background of any color scheme. The color is read when
-	 * painting, so a scheme change applies at once.
+	 * Marks the statement with a translucent white tint on a dark editor background
+	 * and a black one on a light background, so that it stands out in any color
+	 * scheme. The editor's foreground cannot be used: RSyntaxTextArea colors the text
+	 * by token and leaves the component foreground at black, even in dark schemes. The
+	 * color is read when painting, so a scheme change applies at once.
 	 */
 	private void highlightExecuteTarget(ScriptManager.StatementSpan target) {
 		if (executeTargetHighlight != null) {
@@ -661,8 +663,10 @@ public class SqlPanel extends JPanel {
 					new DefaultHighlighter.DefaultHighlightPainter(null) {
 						@Override
 						public Color getColor() {
-							Color fg = sqlEditor.getForeground();
-							return new Color(fg.getRed(), fg.getGreen(), fg.getBlue(), EXECUTE_TARGET_ALPHA);
+							Color bg = sqlEditor.getBackground();
+							boolean dark = (bg.getRed() * 299 + bg.getGreen() * 587 + bg.getBlue() * 114) / 1000 < 128;
+							int tint = dark ? 255 : 0;
+							return new Color(tint, tint, tint, EXECUTE_TARGET_ALPHA);
 						}
 					});
 		} catch (BadLocationException e) {
