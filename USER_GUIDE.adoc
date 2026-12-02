@@ -120,20 +120,7 @@ You can always type or paste any JDBC URL into the editable drop-down.
 The LockDemo window has three main sections: the two SQL panels at the top, and the lock display at the bottom.
 The divider between the SQL panels and the lock display can be dragged.
 
-....
-┌─────────────────────────────────────────────────────────┐
-│  File (Left)   File (Right)   Theme                     │
-├────────────────────────────┬────────────────────────────┤
-│                            │                            │
-│   Left SQL panel           │    Right SQL panel         │
-│   (Connection 1)           │    (Connection 2)          │
-│                            │                            │
-├────────────────────────────┴────────────────────────────┤
-│                                                         │
-│   Lock display                                          │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-....
+image::src/main/resources/GUI.png[The LockDemo main window with the left and right SQL panels above the lock display,width=719]
 
 === SQL panel components
 
@@ -190,6 +177,7 @@ NOTE: There is no color legend in the window. The colors are explained in <<colo
 |*File (Left)* (kbd:[Alt+L]) |New (kbd:[Ctrl+N]), Open... (kbd:[Ctrl+O]), Open Example..., Save (kbd:[Ctrl+S]), Save As... (kbd:[Ctrl+Shift+S]), Exit
 |*File (Right)* (kbd:[Alt+R]) |New (kbd:[Ctrl+Alt+N]), Open... (kbd:[Ctrl+Alt+O]), Open Example..., Save (kbd:[Ctrl+Alt+S]), Save As... (kbd:[Ctrl+Alt+Shift+S]), Exit
 |*Theme* (kbd:[Alt+T]) |One entry per installed look and feel, see <<themes>>
+|*Editor* (kbd:[Alt+E]) |Font (submenu), Increase Font Size (kbd:[Ctrl+=]), Decrease Font Size (kbd:[Ctrl+-]), Reset Font Size (kbd:[Ctrl+0]), Color Scheme (submenu), see <<editor-appearance>>
 |===
 
 '''
@@ -617,6 +605,22 @@ NOTE: The selection is *not* saved. LockDemo starts with *FlatLaf Light* every t
 
 Line numbers are always shown in the gutter on the left side of the editor.
 
+[[editor-appearance]]
+==== Font and color scheme
+
+The *Editor* menu changes how the SQL editors of *both* panels look.
+The font choices also apply to the result areas.
+
+* *Font*: lists the fixed-width fonts that are installed on your system, for example Cascadia Mono, JetBrains Mono, Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, Monaco and Courier New.
+*System default (monospaced)* is always available.
+The first installed font in this list is the default.
+* *Increase Font Size* (kbd:[Ctrl+=]), *Decrease Font Size* (kbd:[Ctrl+-]) and *Reset Font Size* (kbd:[Ctrl+0]): the size ranges from 8 to 48, and the default is 14.
+* *Color Scheme*: *Automatic (follow theme)* is the default and picks a light or dark scheme that matches the current theme.
+You can also choose a scheme: *LockDemo Light*, *LockDemo Dark*, *Monokai*, *Visual Studio*, *IntelliJ IDEA*, *Eclipse*, *RSyntaxTextArea Default* or *RSyntaxTextArea Dark*.
+The color scheme applies to the SQL editors only.
+
+The changes apply immediately, and LockDemo remembers them between sessions.
+
 ==== Find and replace
 
 There is no find or replace dialog in the editor.
@@ -686,6 +690,9 @@ There is no find or replace dialog in the editor.
 |Cut, copy, paste |kbd:[Ctrl+X], kbd:[Ctrl+C], kbd:[Ctrl+V] |Standard clipboard operations
 |Select all |kbd:[Ctrl+A] |Select all text, then execute everything
 |Clear result area |kbd:[Ctrl+L] |Empty the result area of the panel
+|Increase font size |kbd:[Ctrl+=] |Make the editor and result font larger (see <<editor-appearance>>)
+|Decrease font size |kbd:[Ctrl+-] |Make the editor and result font smaller
+|Reset font size |kbd:[Ctrl+0] |Return to the default font size
 |Select isolation level |kbd:[Alt+I] |Move the focus to the Isolation drop-down
 |===
 
@@ -698,6 +705,7 @@ There is no find or replace dialog in the editor.
 |File (Left) |kbd:[Alt+L]
 |File (Right) |kbd:[Alt+R]
 |Theme |kbd:[Alt+T]
+|Editor |kbd:[Alt+E]
 |===
 
 === Customizing shortcuts
