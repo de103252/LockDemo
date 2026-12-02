@@ -4,7 +4,7 @@
 	<modelVersion>4.0.0</modelVersion>
 	<groupId>LockDemo</groupId>
 	<artifactId>LockDemo</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>3.0</version>
 	<properties>
 		<main.class>com.ibm.de103252.lockdemo.LockDemo</main.class>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

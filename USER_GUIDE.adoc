@@ -180,6 +180,7 @@ NOTE: There is no color legend in the window. The colors are explained in <<colo
 |*File (Right)* (kbd:[Alt+R]) |New (kbd:[Ctrl+Alt+N]), Open... (kbd:[Ctrl+Alt+O]), Open Example..., Save (kbd:[Ctrl+Alt+S]), Save As... (kbd:[Ctrl+Alt+Shift+S]), Exit
 |*Theme* (kbd:[Alt+T]) |One entry per installed look and feel, see <<themes>>
 |*Editor* (kbd:[Alt+E]) |Font (submenu), Increase Font Size (kbd:[Ctrl+=]), Decrease Font Size (kbd:[Ctrl+-]), Reset Font Size (kbd:[Ctrl+0]), Color Scheme (submenu), see <<editor-appearance>>
+|*Help* (kbd:[Alt+H]) |User Guide (kbd:[F1]), About...
 |===
 
 '''
@@ -708,6 +709,7 @@ There is no find or replace dialog in the editor.
 |File (Right) |kbd:[Alt+R]
 |Theme |kbd:[Alt+T]
 |Editor |kbd:[Alt+E]
+|Help |kbd:[Alt+H]
 |===
 
 === Customizing shortcuts

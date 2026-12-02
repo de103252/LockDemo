@@ -17,6 +17,9 @@ import java.awt.event.ComponentEvent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
@@ -40,6 +43,7 @@ public class LockDemo {
 	private volatile LockMonitor lockMonitor;
 	/** The model of {@link #lockDisplay} while the monitor runs; event dispatch thread only. */
 	private SnapshotTableModel lockModel;
+	private Path helpFilePath;
 
 	static {
 		// Read the configuration as a stream: the resource is not a file when the
@@ -355,6 +359,8 @@ public class LockDemo {
 
 		menuBar.add(createEditorMenu());
 
+		menuBar.add(createHelpMenu());
+
 		frmDatabaseLockDemo.setJMenuBar(menuBar);
 	}
 
@@ -416,6 +422,187 @@ public class LockDemo {
 		editorMenu.add(schemeMenu);
 
 		return editorMenu;
+	}
+
+	/**
+		* Create the Help menu with User Guide and About items.
+		*
+		* @return the configured JMenu
+		*/
+	JMenu createHelpMenu() {
+		JMenu helpMenu = new JMenu("Help");
+		helpMenu.setMnemonic(VK_H);
+
+		JMenuItem helpItem = new JMenuItem("User Guide");
+		helpItem.setMnemonic(VK_U);
+		helpItem.setAccelerator(KeyStroke.getKeyStroke(VK_F1, 0));
+		helpItem.addActionListener(e -> openHelp());
+		helpMenu.add(helpItem);
+
+		helpMenu.addSeparator();
+
+		JMenuItem aboutItem = new JMenuItem("About...");
+		aboutItem.setMnemonic(VK_A);
+		aboutItem.addActionListener(e -> showAboutDialog());
+		helpMenu.add(aboutItem);
+
+		return helpMenu;
+	}
+
+	/**
+		* Open the HTML user guide in the default web browser.
+		*/
+	void openHelp() {
+		try {
+			if (helpFilePath == null || !Files.exists(helpFilePath)) {
+				try (InputStream in = getClass().getResourceAsStream("/help/USER_GUIDE.html")) {
+					if (in == null) {
+						JOptionPane.showMessageDialog(frmDatabaseLockDemo,
+								"The User Guide is not available (/help/USER_GUIDE.html).",
+								"Help", JOptionPane.WARNING_MESSAGE);
+						return;
+					}
+					Path temp = Files.createTempFile("lockdemo-user-guide-", ".html");
+					temp.toFile().deleteOnExit();
+					Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+					helpFilePath = temp;
+				}
+			}
+			if (Desktop.isDesktopSupported()) {
+				Desktop desktop = Desktop.getDesktop();
+				if (desktop.isSupported(Desktop.Action.BROWSE)) {
+					desktop.browse(helpFilePath.toUri());
+					return;
+				} else if (desktop.isSupported(Desktop.Action.OPEN)) {
+					desktop.open(helpFilePath.toFile());
+					return;
+				}
+			}
+			JOptionPane.showMessageDialog(frmDatabaseLockDemo,
+					"Opening a browser is not supported on this platform.\nThe file is located at:\n" + helpFilePath.toAbsolutePath(),
+					"Help", JOptionPane.INFORMATION_MESSAGE);
+		} catch (Exception e) {
+			LOGGER.log(Level.WARNING, "Failed to open user guide in browser", e);
+			JOptionPane.showMessageDialog(frmDatabaseLockDemo,
+					"Could not open user guide: " + e.getMessage(),
+					"Help Error", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	/**
+	 * Create the About dialog with application details, lock icon, and IBM logo on top right.
+	 *
+	 * @return the configured modal JDialog
+	 */
+	JDialog createAboutDialog() {
+		JDialog dialog = new JDialog(frmDatabaseLockDemo, "About Database Lock Demo", true);
+		dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+
+		JPanel mainPanel = new JPanel(new BorderLayout(16, 0));
+		mainPanel.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
+
+		Icon lockIcon = createAboutIcon();
+		if (lockIcon != null) {
+			JLabel iconLabel = new JLabel(lockIcon);
+			iconLabel.setVerticalAlignment(SwingConstants.TOP);
+			mainPanel.add(iconLabel, BorderLayout.WEST);
+		}
+
+		JPanel rightPanel = new JPanel(new BorderLayout(0, 12));
+		rightPanel.setOpaque(false);
+
+		JPanel headerPanel = new JPanel(new BorderLayout(16, 0));
+		headerPanel.setOpaque(false);
+
+		JLabel titleLabel = new JLabel("<html><h2 style='margin:0 0 2px 0;'>Database Lock Demo</h2>"
+				+ "<p style='margin:0 0 4px 0;'><b>Version " + getVersion() + "</b></p></html>");
+		titleLabel.setVerticalAlignment(SwingConstants.TOP);
+		headerPanel.add(titleLabel, BorderLayout.CENTER);
+
+		Icon ibmLogo = createIbmLogoIcon();
+		if (ibmLogo != null) {
+			JLabel logoLabel = new JLabel(ibmLogo);
+			logoLabel.setVerticalAlignment(SwingConstants.TOP);
+			headerPanel.add(logoLabel, BorderLayout.EAST);
+		}
+		rightPanel.add(headerPanel, BorderLayout.NORTH);
+
+		JLabel descLabel = new JLabel("<html>"
+				+ "<p style='margin:0 0 6px 0;'>A graphical tool for demonstrating and exploring database locking<br>"
+				+ "and transaction isolation with <b>Apache Derby</b>, <b>H2</b>, and <b>Db2 for z/OS</b>.</p>"
+				+ "<p style='margin:0;'>Execute concurrent SQL statements across dual connection panels<br>"
+				+ "and monitor active lock states in real time.</p>"
+				+ "</html>");
+		rightPanel.add(descLabel, BorderLayout.CENTER);
+
+		JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+		buttonPanel.setOpaque(false);
+		JButton okButton = new JButton("OK");
+		okButton.addActionListener(e -> dialog.dispose());
+		buttonPanel.add(okButton);
+		rightPanel.add(buttonPanel, BorderLayout.SOUTH);
+
+		mainPanel.add(rightPanel, BorderLayout.CENTER);
+
+		dialog.setContentPane(mainPanel);
+		dialog.getRootPane().setDefaultButton(okButton);
+		dialog.getRootPane().registerKeyboardAction(
+				e -> dialog.dispose(),
+				KeyStroke.getKeyStroke(VK_ESCAPE, 0),
+				JComponent.WHEN_IN_FOCUSED_WINDOW);
+		dialog.setResizable(false);
+		dialog.pack();
+		dialog.setLocationRelativeTo(frmDatabaseLockDemo);
+		return dialog;
+	}
+
+	/**
+	 * Display the About dialog with application details, lock icon, and IBM logo.
+	 */
+	void showAboutDialog() {
+		createAboutDialog().setVisible(true);
+	}
+
+	static Icon createAboutIcon() {
+		URL imageUrl = LockDemo.class.getResource("/lock.png");
+		if (imageUrl != null) {
+			ImageIcon rawIcon = new ImageIcon(imageUrl);
+			Image scaledImage = rawIcon.getImage().getScaledInstance(64, 64, Image.SCALE_SMOOTH);
+			return new ImageIcon(scaledImage);
+		}
+		return null;
+	}
+
+	static Icon createIbmLogoIcon() {
+		URL logoUrl = LockDemo.class.getResource("/ibm-logo.png");
+		if (logoUrl != null) {
+			ImageIcon rawIcon = new ImageIcon(logoUrl);
+			int width = 80;
+			int height = (int) Math.round((double) rawIcon.getIconHeight() * width / rawIcon.getIconWidth());
+			Image scaledImage = rawIcon.getImage().getScaledInstance(width, height, Image.SCALE_SMOOTH);
+			return new ImageIcon(scaledImage);
+		}
+		return null;
+	}
+
+	static String getVersion() {
+		String version = LockDemo.class.getPackage() != null ? LockDemo.class.getPackage().getImplementationVersion() : null;
+		return version != null ? version : "3.0";
+	}
+
+	static String getAboutMessage() {
+		return "<html>"
+				+ "<h2 style='margin:0 0 4px 0;'>Database Lock Demo</h2>"
+				+ "<p style='margin:0 0 8px 0;'><b>Version " + getVersion() + "</b></p>"
+				+ "<p style='margin:0 0 6px 0;'>A graphical tool for demonstrating and exploring database locking<br>"
+				+ "and transaction isolation with <b>Apache Derby</b>, <b>H2</b>, and <b>Db2 for z/OS</b>.</p>"
+				+ "<p style='margin:0;'>Execute concurrent SQL statements across dual connection panels<br>"
+				+ "and monitor active lock states in real time.</p>"
+				+ "</html>";
+	}
+
+	JFrame getFrame() {
+		return frmDatabaseLockDemo;
 	}
 
 	private JRadioButtonMenuItem createSchemeItem(ButtonGroup group, String id, String label, String currentId) {
