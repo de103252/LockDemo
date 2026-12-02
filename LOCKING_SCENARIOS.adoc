@@ -1,0 +1,193 @@
+= Locking scenarios
+:toc: left
+:toclevels: 2
+:sectnums!:
+:experimental:
+:icons: font
+:source-highlighter: rouge
+:description: Step-by-step locking scenarios that you can run with LockDemo.
+
+This document describes locking scenarios that you can reproduce with LockDemo.
+For the tool itself, see the link:USER_GUIDE.adoc[LockDemo User's Guide].
+
+The scenarios use the `emp` and `dept` tables from the `00 Setup.sql` scripts of the sample scripts (*File > Open Example...*).
+Run that script for your database first and commit.
+There is no `BEGIN` in the examples, because LockDemo starts a transaction implicitly.
+For every step, select the statement in the editor of the indicated panel and click *Execute*.
+
+IMPORTANT: Derby and Db2 lock readers, whereas H2 does not.
+The expected behavior is therefore described for each database where it differs.
+
+== Scenario 1: Dirty reads and Read committed
+
+*Objective:* show what a reader sees while another transaction has uncommitted changes.
+
+*Setup:* connect both panels to the same database.
+Set the right panel to *Read committed* (and later to *Read uncommitted*).
+
+*Left panel:*
+
+[source,sql]
+----
+UPDATE emp SET salary = salary + 200 WHERE eid = 103;
+-- Do not commit yet
+----
+
+*Right panel:*
+
+[source,sql]
+----
+SELECT salary FROM emp WHERE eid = 103;
+----
+
+*Observation:*
+
+* *Read committed on Derby or Db2*: the right panel turns red (`Busy`) and waits. The lock display shows an orange `WAIT` row for the right transaction and a red row for the left one.
+Dirty reads are prevented *by blocking*.
+* *Read committed on H2*: the right panel shows the old value at once, because H2 serves the last committed version of the row.
+* *Read uncommitted* (set when the panel is not in a transaction): the right panel returns the changed, uncommitted value immediately on all databases.
+
+*Left panel:*
+
+[source,sql]
+----
+ROLLBACK;
+----
+
+The blocked right statement now completes and returns the original value.
+Roll back the right panel, too.
+
+== Scenario 2: Write/write conflict
+
+*Objective:* observe a lock wait between two writers.
+This scenario behaves the same way on all databases.
+
+*Left panel:*
+
+[source,sql]
+----
+UPDATE emp SET salary = salary + 200 WHERE eid = 103;
+----
+
+*Right panel:*
+
+[source,sql]
+----
+UPDATE emp SET salary = salary + 300 WHERE eid = 103;
+----
+
+*Observation:* the right panel waits.
+The lock display shows the `X` lock of the left transaction and an orange `WAIT` row for the right one.
+
+*Left panel:*
+
+[source,sql]
+----
+COMMIT;
+----
+
+The right update now runs.
+Commit the right panel, too.
+If you do not commit the left side, the waiting statement fails when the lock timeout expires (60 seconds on Derby by default, and with the default H2 URL).
+
+== Scenario 3: Creating a deadlock
+
+*Objective:* demonstrate deadlock detection.
+
+*Setup:* both panels connected, any isolation level.
+
+. *Left*: `UPDATE emp SET salary = salary * 1.1 WHERE eid = 103;`
+. *Right*: `UPDATE dept SET name = 'Handling' WHERE did = 50;`
+. *Left*: `UPDATE dept SET name = 'Handling 2' WHERE did = 50;` (waits for the right panel)
+. *Right*: `UPDATE emp SET salary = salary * 1.1 WHERE eid = 103;` (waits for the left panel, which closes the cycle)
+
+*Result:* the database detects the deadlock and aborts one of the two statements (Derby reports SQLSTATE `40001`).
+LockDemo shows the error in that panel's result area and rolls its transaction back, and the other statement completes.
+
+*Observation:* before the database resolves the deadlock, the lock display shows both transactions waiting (orange).
+Afterwards the locks of the victim disappear.
+
+TIP: On Derby you can use `SELECT` instead of `UPDATE` in steps 3 and 4, because readers take shared locks.
+That variant is in `Derby/01 Demo.sql` of the sample scripts.
+On H2 only the `UPDATE` variant deadlocks.
+
+== Scenario 4: Repeatable Read and range locks
+
+*Objective:* see how long a reader keeps its locks, and how a range lock stops phantom rows.
+This scenario is meaningful on Derby and Db2; on H2 nothing blocks.
+
+*Setup:* set the left panel to *Serializable* (Derby `RR`) and connect both panels.
+
+*Left panel:*
+
+[source,sql]
+----
+SELECT AVG(salary) FROM emp WHERE eid BETWEEN 200 AND 300;
+----
+
+Click *Next* until the end of the result set.
+The left transaction stays open and keeps its locks.
+Compare the lock display with the one for *Read committed*: there, the shared locks are gone after the query.
+
+*Right panel:*
+
+[source,sql]
+----
+INSERT INTO emp(eid, name, salary) VALUES (222, 'Doe', 4711);
+----
+
+*Observation:* the insert falls into the range that the left transaction has read, so it waits (orange).
+Commit the left panel, and the insert completes.
+No phantom row appeared in the left transaction.
+
+== Scenario 5: Lock escalation
+
+*Objective:* observe when many row locks turn into one table lock (Derby).
+
+*Setup:* a table with many rows, for example the `person` table that `Derby/03 Persons.sql` of the sample scripts fills.
+
+*Left panel:*
+
+[source,sql]
+----
+UPDATE person SET dob = dob;
+----
+
+*Observation:*
+
+* The statement changes nothing but locks every row.
+* The lock display shows many row locks, and when the number exceeds the threshold, Derby replaces them with a single table lock.
+* The threshold is the database property `derby.locks.escalationThreshold` (5000 locks by default).
+
+You can query and change it with:
+
+[source,sql]
+----
+VALUES SYSCS_UTIL.SYSCS_GET_DATABASE_PROPERTY('derby.locks.escalationThreshold');
+CALL SYSCS_UTIL.SYSCS_SET_DATABASE_PROPERTY('derby.locks.escalationThreshold', '1000000');
+----
+
+[[scenario-for-update]]
+== Scenario 6: SELECT FOR UPDATE and update locks
+
+*Objective:* demonstrate pessimistic locking with update locks.
+
+*Left panel:*
+
+[source,sql]
+----
+SELECT * FROM emp WHERE eid = 103 FOR UPDATE;
+----
+
+Click *Next* once.
+An update cursor takes its lock when it reads the row, so the `U` lock (Derby) appears only now.
+
+*Right panel:* run the same statement and click *Next*.
+
+*Observation:* the right panel is busy and shows an orange `WAIT` row, because two update locks are incompatible.
+On Derby, a plain `SELECT` without `FOR UPDATE` in the right panel is blocked as well at Read committed, because it needs a shared lock on the row and the writer's `U` lock is held until the left transaction ends or the row is released by the cursor.
+
+*Left panel:* click *Update* to convert the `U` lock into an `X` lock, or click *Commit* to release it.
+After the left transaction ends, the right panel gets its lock and shows the row.
+Commit the right panel, too.
+

@@ -16,6 +16,9 @@
 LockDemo is an educational and testing tool that demonstrates database locking in relational database management systems (RDBMS).
 It connects twice to a database, so that you can run SQL statements on two independent connections, watch the locks that these transactions hold, and see how isolation levels influence blocking, deadlocks and anomalies such as dirty reads.
 
+LockDemo is meant to demonstrate common locking scenarios, such as dirty reads, write/write conflicts and deadlocks.
+This guide explains the tool itself.
+
 LockDemo supports *Apache Derby* and *H2*, each either *embedded* in the application or running as a *server*.
 It also supports *Db2 for z/OS* when you add the Db2 JDBC driver.
 
@@ -36,7 +39,7 @@ LockDemo is especially useful to compare the two common ways in which a database
 
 Run the same scenario on Derby and on H2 and compare the result area and the lock display.
 For example, an uncommitted `UPDATE` on the left makes a `SELECT` on the right wait on Derby at Read committed, whereas on H2 the `SELECT` returns the old value immediately.
-See <<h2-differences>> and <<common-scenarios>>.
+See <<h2-differences>>.
 
 === Who should use this tool?
 
@@ -395,7 +398,7 @@ The other panel stays usable; this is how you resolve a blocked situation: switc
 * Enabled after you have fetched a row with *Next*.
 * Writes the *current value of the first updatable column* of the current row back to the row. It does not change data.
 * It acquires a write lock on the row and, with a `FOR UPDATE` cursor, converts the update lock into an exclusive lock.
-Use it to demonstrate lock upgrades, see <<scenario-for-update>>.
+Use it to demonstrate lock upgrades.
 * The button only works with updatable result sets, such as `SELECT ... FROM table`, and not with aggregates or joins.
 
 '''
@@ -488,7 +491,6 @@ Write/write conflicts and deadlocks do.
 Both panels must use the same credentials.
 * H2 has no `WITH UR/CS/RS/RR` clause. Use the *Isolation* drop-down.
 * The default `LOCK_TIMEOUT` of H2 is two seconds. The default URL sets 60000 ms, which is similar to Derby's default, so blocked statements stay visible long enough to observe them.
-* Example scripts are in `scripts/H2`. Open them with *File > Open Example...*.
 
 === Real-time updates
 
@@ -516,7 +518,7 @@ Use the *File (Left)* menu for the left panel and the *File (Right)* menu for th
 
 *Writing scripts:* a script is plain SQL.
 Because only the selected text is executed, one script can contain statements for both sides of a scenario.
-By convention, the sample scripts mark the side in a comment (`/* L */`, `/* R */`):
+A useful convention is to mark the side in a comment (`/* L */`, `/* R */`):
 
 [source,sql]
 ----
@@ -561,28 +563,30 @@ Files are read and written as UTF-8.
 
 The last used directory is remembered between sessions.
 
+*Open example script:*
+
+. *File > Open Example...* (no keyboard shortcut)
+. The file dialog shows the sample scripts that are packaged with the application. See <<sample-scripts>>.
+. Select a script and click *Open*.
+. The script loads into the editor of that panel.
+
+The example scripts are copies in a temporary directory that is deleted when you exit.
+The script has no file of its own, so *Save* asks for a file name, and the example is never changed.
+Opening an example does not change the last used directory of *Open...*.
+
 ==== Unsaved changes protection
 
 LockDemo compares the editor content with the content that it last loaded or saved.
-If they differ, it asks *Do you want to save before ...?* with the options *Yes*, *No* and *Cancel* before you create a new script or open another one.
+If they differ, it asks *Do you want to save before ...?* with the options *Yes*, *No* and *Cancel* before you create a new script, open another one or open an example.
 
 NOTE: There is no modified marker in the window title and no prompt when you close the window or choose *Exit*.
 Save your scripts before you exit.
 
+[[sample-scripts]]
 ==== Sample scripts
 
-The scenarios are packaged in the application jar (source: `src/main/resources/scripts`). Open them with *File > Open Example...*, which shows them in a regular file dialog (as copies in a temporary directory that is deleted when you exit). The script has no file of its own, so *Save* asks for a file name.
-
-[cols="1,3"]
-|===
-|Directory |Content
-
-|`scripts/Derby` |`00 Setup.sql` creates the sample tables `dept` and `emp`. `01 Demo.sql` contains exercises for isolation levels, deadlocks and lock escalation (comments in German). `03 Persons.sql` inserts rows into a `person` table for the lock escalation demo.
-|`scripts/H2` |`00 Setup.sql` creates the same HR sample tables with fewer rows. `01 Demo.sql` contains a dirty-read, a write/write conflict and a deadlock scenario that are valid on H2.
-|`scripts/Db2` |Sample scripts for Db2 for z/OS.
-|===
-
-Run the `00 Setup.sql` of your database once, then commit.
+Some sample scripts are packaged with the application jar.
+Open them with *File > Open Example...*.
 
 [[themes]]
 === Themes
@@ -627,192 +631,6 @@ There is no find or replace dialog in the editor.
 
 * *Clear*: right-click and choose *Clear*, or press kbd:[Ctrl+L] while the focus is anywhere in the panel.
 * The area is read-only. Select text with the mouse and press kbd:[Ctrl+C] to copy it.
-
-'''
-
-[[common-scenarios]]
-== Common scenarios
-
-The scenarios use the `emp` and `dept` tables from the `00 Setup.sql` scripts.
-Run that script first and commit.
-There is no `BEGIN` in the examples, because LockDemo starts a transaction implicitly.
-For every step, select the statement in the editor of the indicated panel and click *Execute*.
-
-IMPORTANT: Derby and Db2 lock readers, whereas H2 does not.
-The expected behavior is therefore described for each database where it differs.
-
-=== Scenario 1: Dirty reads and Read committed
-
-*Objective:* show what a reader sees while another transaction has uncommitted changes.
-
-*Setup:* connect both panels to the same database.
-Set the right panel to *Read committed* (and later to *Read uncommitted*).
-
-*Left panel:*
-
-[source,sql]
-----
-UPDATE emp SET salary = salary + 200 WHERE eid = 103;
--- Do not commit yet
-----
-
-*Right panel:*
-
-[source,sql]
-----
-SELECT salary FROM emp WHERE eid = 103;
-----
-
-*Observation:*
-
-* *Read committed on Derby or Db2*: the right panel turns red (`Busy`) and waits. The lock display shows an orange `WAIT` row for the right transaction and a red row for the left one.
-Dirty reads are prevented *by blocking*.
-* *Read committed on H2*: the right panel shows the old value at once, because H2 serves the last committed version of the row.
-* *Read uncommitted* (set when the panel is not in a transaction): the right panel returns the changed, uncommitted value immediately on all databases.
-
-*Left panel:*
-
-[source,sql]
-----
-ROLLBACK;
-----
-
-The blocked right statement now completes and returns the original value.
-Roll back the right panel, too.
-
-=== Scenario 2: Write/write conflict
-
-*Objective:* observe a lock wait between two writers.
-This scenario behaves the same way on all databases.
-
-*Left panel:*
-
-[source,sql]
-----
-UPDATE emp SET salary = salary + 200 WHERE eid = 103;
-----
-
-*Right panel:*
-
-[source,sql]
-----
-UPDATE emp SET salary = salary + 300 WHERE eid = 103;
-----
-
-*Observation:* the right panel waits.
-The lock display shows the `X` lock of the left transaction and an orange `WAIT` row for the right one.
-
-*Left panel:*
-
-[source,sql]
-----
-COMMIT;
-----
-
-The right update now runs.
-Commit the right panel, too.
-If you do not commit the left side, the waiting statement fails when the lock timeout expires (60 seconds on Derby by default, and with the default H2 URL).
-
-=== Scenario 3: Creating a deadlock
-
-*Objective:* demonstrate deadlock detection.
-
-*Setup:* both panels connected, any isolation level.
-
-. *Left*: `UPDATE emp SET salary = salary * 1.1 WHERE eid = 103;`
-. *Right*: `UPDATE dept SET name = 'Handling' WHERE did = 50;`
-. *Left*: `UPDATE dept SET name = 'Handling 2' WHERE did = 50;` (waits for the right panel)
-. *Right*: `UPDATE emp SET salary = salary * 1.1 WHERE eid = 103;` (waits for the left panel, which closes the cycle)
-
-*Result:* the database detects the deadlock and aborts one of the two statements (Derby reports SQLSTATE `40001`).
-LockDemo shows the error in that panel's result area and rolls its transaction back, and the other statement completes.
-
-*Observation:* before the database resolves the deadlock, the lock display shows both transactions waiting (orange).
-Afterwards the locks of the victim disappear.
-
-TIP: On Derby you can use `SELECT` instead of `UPDATE` in steps 3 and 4, because readers take shared locks.
-That variant is in `scripts/Derby/01 Demo.sql`.
-On H2 only the `UPDATE` variant deadlocks.
-
-=== Scenario 4: Repeatable Read and range locks
-
-*Objective:* see how long a reader keeps its locks, and how a range lock stops phantom rows.
-This scenario is meaningful on Derby and Db2; on H2 nothing blocks.
-
-*Setup:* set the left panel to *Serializable* (Derby `RR`) and connect both panels.
-
-*Left panel:*
-
-[source,sql]
-----
-SELECT AVG(salary) FROM emp WHERE eid BETWEEN 200 AND 300;
-----
-
-Click *Next* until the end of the result set.
-The left transaction stays open and keeps its locks.
-Compare the lock display with the one for *Read committed*: there, the shared locks are gone after the query.
-
-*Right panel:*
-
-[source,sql]
-----
-INSERT INTO emp(eid, name, salary) VALUES (222, 'Doe', 4711);
-----
-
-*Observation:* the insert falls into the range that the left transaction has read, so it waits (orange).
-Commit the left panel, and the insert completes.
-No phantom row appeared in the left transaction.
-
-=== Scenario 5: Lock escalation
-
-*Objective:* observe when many row locks turn into one table lock (Derby).
-
-*Setup:* a table with many rows, for example the `person` table that `scripts/Derby/03 Persons.sql` fills.
-
-*Left panel:*
-
-[source,sql]
-----
-UPDATE person SET dob = dob;
-----
-
-*Observation:*
-
-* The statement changes nothing but locks every row.
-* The lock display shows many row locks, and when the number exceeds the threshold, Derby replaces them with a single table lock.
-* The threshold is the database property `derby.locks.escalationThreshold` (5000 locks by default).
-
-You can query and change it with:
-
-[source,sql]
-----
-VALUES SYSCS_UTIL.SYSCS_GET_DATABASE_PROPERTY('derby.locks.escalationThreshold');
-CALL SYSCS_UTIL.SYSCS_SET_DATABASE_PROPERTY('derby.locks.escalationThreshold', '1000000');
-----
-
-[[scenario-for-update]]
-=== Scenario 6: SELECT FOR UPDATE and update locks
-
-*Objective:* demonstrate pessimistic locking with update locks.
-
-*Left panel:*
-
-[source,sql]
-----
-SELECT * FROM emp WHERE eid = 103 FOR UPDATE;
-----
-
-Click *Next* once.
-An update cursor takes its lock when it reads the row, so the `U` lock (Derby) appears only now.
-
-*Right panel:* run the same statement and click *Next*.
-
-*Observation:* the right panel is busy and shows an orange `WAIT` row, because two update locks are incompatible.
-On Derby, a plain `SELECT` without `FOR UPDATE` in the right panel is blocked as well at Read committed, because it needs a shared lock on the row and the writer's `U` lock is held until the left transaction ends or the row is released by the cursor.
-
-*Left panel:* click *Update* to convert the `U` lock into an `X` lock, or click *Commit* to release it.
-After the left transaction ends, the right panel gets its lock and shows the row.
-Commit the right panel, too.
 
 '''
 
@@ -1074,7 +892,7 @@ NOTE: LockDemo can show locks only for Db2 for z/OS, because the lock query uses
 
 === Learning
 
-. *Start with the examples*: use the scenarios in this guide and the sample scripts.
+. *Start with the examples*: open the sample scripts with *File > Open Example...*.
 . *Experiment safely*: use test databases only.
 . *Read the appendix*: see <<appendix-b>> for the isolation level details.
 . *Compare databases*: run one scenario on Derby and on H2, and compare the lock display.
@@ -1455,7 +1273,7 @@ Not through the user interface. It is a constant in the source code.
 === Usage questions
 
 *How do I create a deadlock?*::
-See <<common-scenarios>>, Scenario 3.
+See Scenario 3 in the separate link:LOCKING_SCENARIOS.adoc[Locking scenarios] document.
 
 *What is the best isolation level for testing?*::
 Start with Read committed, then try the others.
@@ -1476,7 +1294,7 @@ No. It is designed to help you understand lock behavior.
 === Getting help
 
 * *Documentation*: this guide and `README.adoc`
-* *Script examples*: the `scripts` resource directory
+* *Locking scenarios*: `LOCKING_SCENARIOS.adoc`
 * *Issue tracker*: report bugs and request features in the project repository
 
 === Additional resources
@@ -1494,7 +1312,6 @@ Contributions are welcome. Areas for improvement:
 * A formatter that keeps line breaks
 * Lock queries for more databases
 * A color legend and a persistent theme selection
-* More example scenarios
 * Documentation improvements
 
 '''
@@ -1515,7 +1332,7 @@ Contributions are welcome. Areas for improvement:
 
 *Recent additions:*
 
-* H2 support, including a lock display for MVCC and sample scripts
+* H2 support, including a lock display for MVCC
 * Code folding for SQL
 * Result area *Clear* function (kbd:[Ctrl+L])
 * Requires Java 21

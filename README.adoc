@@ -196,6 +196,7 @@ For Db2 connections, copy `db2jcc4.jar` and `db2jcc_license_cisuz.jar` into the 
 == Documentation
 
 * *link:USER_GUIDE.adoc[User's Guide]* - Comprehensive documentation covering all features
+* *link:LOCKING_SCENARIOS.adoc[Locking scenarios]* - Step-by-step scenarios to run with LockDemo
 
 == Recent Changes
 
