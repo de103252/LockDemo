@@ -67,13 +67,14 @@
 				<artifactId>exec-maven-plugin</artifactId>
 				<version>3.5.0</version>
 
-				<!-- Generates the online help (HTML) from USER_GUIDE.adoc into the build output, so
-					that it is packaged into the jar as /help/USER_GUIDE.html. The screenshots are
-					embedded into the HTML (:data-uri:). The generated file is not kept in git. -->
+				<!-- Generates the online help (HTML) from USER_GUIDE.adoc into src/main/resources/help
+					before the resources are processed, so that it is on the class path (IDE and tests)
+					and is packaged into the jar as /help/USER_GUIDE.html. The screenshots are
+					embedded into the HTML (:data-uri:). The generated file is ignored by git. -->
 				<executions>
 					<execution>
 						<id>generate-help</id>
-						<phase>prepare-package</phase>
+						<phase>generate-resources</phase>
 						<goals>
 							<goal>exec</goal>
 						</goals>
@@ -87,7 +88,7 @@
 								<argument>${adoc2html.script}</argument>
 								<argument>USER_GUIDE.adoc</argument>
 								<argument>--destination-dir</argument>
-								<argument>${project.build.outputDirectory}/help</argument>
+								<argument>${project.basedir}/src/main/resources/help</argument>
 							</arguments>
 						</configuration>
 					</execution>
