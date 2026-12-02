@@ -7,6 +7,8 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeEvent;
@@ -35,6 +37,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JViewport;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -87,6 +90,8 @@ public class SqlPanel extends JPanel {
 	private static final String PREF_URL_PREFIX = "url.";
 	/** Opacity of the tint that marks the statement to execute next. */
 	private static final int EXECUTE_TARGET_ALPHA = 30;
+	/** Rows above the statement to execute next that are kept in view. */
+	private static final int EXECUTE_TARGET_CONTEXT_ROWS = 3;
 
 	// Status colors
 	private static final Color COLOR_DISCONNECTED = Color.GRAY;
@@ -125,6 +130,8 @@ public class SqlPanel extends JPanel {
 	private AutoCompletion autoCompletion;
 	/** The highlight of the statement that Execute runs next; null if there is none. */
 	private Object executeTargetHighlight;
+	/** Where the highlighted statement starts; -1 if there is none. */
+	private int executeTargetStart = -1;
 
 	// Actions
 	private Action executeAction;
@@ -655,6 +662,8 @@ public class SqlPanel extends JPanel {
 			sqlEditor.getHighlighter().removeHighlight(executeTargetHighlight);
 			executeTargetHighlight = null;
 		}
+		boolean moved = target != null && target.start() != executeTargetStart;
+		executeTargetStart = target == null ? -1 : target.start();
 		if (target == null) {
 			return;
 		}
@@ -671,6 +680,34 @@ public class SqlPanel extends JPanel {
 					});
 		} catch (BadLocationException e) {
 			LOGGER.log(Level.FINE, "Cannot mark the statement to execute", e);
+		}
+		if (moved) {
+			scrollToExecuteTarget(target);
+		}
+	}
+
+	/**
+		* Scrolls the statement into view, with a few rows above it for context. Nothing
+		* happens if the statement and those rows are visible already, so that clicking
+		* into a statement does not make the text jump. A statement that is taller than
+		* the view is shown from its first row.
+		*/
+	private void scrollToExecuteTarget(ScriptManager.StatementSpan target) {
+		if (!(sqlEditor.getParent() instanceof JViewport viewport) || viewport.getHeight() <= 0) {
+			return;
+		}
+		try {
+			Rectangle first = sqlEditor.modelToView2D(target.start()).getBounds();
+			Rectangle last = sqlEditor.modelToView2D(Math.max(target.start(), target.end() - 1)).getBounds();
+			int top = Math.max(0, first.y - EXECUTE_TARGET_CONTEXT_ROWS * first.height);
+			int bottom = Math.min(last.y + last.height, top + viewport.getHeight());
+			Rectangle visible = viewport.getViewRect();
+			if (top < visible.y || bottom > visible.y + visible.height) {
+				int maxY = Math.max(0, sqlEditor.getHeight() - viewport.getHeight());
+				viewport.setViewPosition(new Point(visible.x, Math.min(top, maxY)));
+			}
+		} catch (BadLocationException e) {
+			LOGGER.log(Level.FINE, "Cannot scroll to the statement to execute", e);
 		}
 	}
 

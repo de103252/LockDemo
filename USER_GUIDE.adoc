@@ -379,6 +379,7 @@ IMPORTANT: If text is selected, LockDemo executes the *selected text* only.
 If nothing is selected, it executes the statement that contains the cursor, or the next statement if the cursor is between statements, and then moves the cursor to the start of the following statement.
 Press *Execute* repeatedly to step through a script.
 While nothing is selected, the statement that *Execute* runs is marked with a faint tint: lighter than the background in a dark color scheme, darker in a light one.
+When the marked statement changes, the editor scrolls it into view with three rows of the preceding text above it, unless it is visible already.
 *Execute* stays disabled while there is no statement at or after the cursor, or while the panel is disconnected.
 It never runs the whole editor content at once unless you select it.
 This is what makes it possible to keep a whole two-sided scenario in one script and to run it piece by piece.
