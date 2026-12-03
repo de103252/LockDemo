@@ -157,6 +157,13 @@
 			<version>2.5.252</version>
 			<scope>compile</scope>
 		</dependency>
+		<!-- PostgreSQL JDBC driver, only needed at runtime (the code uses java.sql only). -->
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<version>42.7.7</version>
+			<scope>runtime</scope>
+		</dependency>
 
 		<dependency>
 			<groupId>com.formdev</groupId>

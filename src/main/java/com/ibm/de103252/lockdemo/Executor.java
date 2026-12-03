@@ -273,7 +273,15 @@ public class Executor {
 				}
 			}
 			sqlException(e);
+			if (isNoSuitableDriver(e)) {
+				appendToResult(
+						"Hint: Copy the JDBC driver for this database to the same directory that holds the application JAR, then connect again.");
+			}
 		}
+	}
+
+	private static boolean isNoSuitableDriver(SQLException e) {
+		return e.getMessage() != null && e.getMessage().startsWith("No suitable driver");
 	}
 
 	public void disconnect() {
