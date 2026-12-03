@@ -14,6 +14,7 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -645,15 +646,27 @@ public class LockDemo {
 
 		JMenuItem openItem = new JMenuItem("Open...");
 		openItem.addActionListener(e -> {
-			leftSqlPanel.openScript();
-			rightSqlPanel.openScript();
+			if (!confirmDiscardChangesInBothPanels()) {
+				return;
+			}
+			File file = leftSqlPanel.chooseScriptFile();
+			if (file != null) {
+				leftSqlPanel.loadScriptFile(file);
+				rightSqlPanel.loadScriptFile(file);
+			}
 		});
 		fileMenu.add(openItem);
 
 		JMenuItem openExampleItem = new JMenuItem("Open Example...");
 		openExampleItem.addActionListener(e -> {
-			leftSqlPanel.openResourceScript();
-			rightSqlPanel.openResourceScript();
+			if (!confirmDiscardChangesInBothPanels()) {
+				return;
+			}
+			File file = leftSqlPanel.chooseExampleFile();
+			if (file != null) {
+				leftSqlPanel.loadExampleFile(file);
+				rightSqlPanel.loadExampleFile(file);
+			}
 		});
 		fileMenu.add(openExampleItem);
 
@@ -662,6 +675,16 @@ public class LockDemo {
 		fileMenu.add(exitItem);
 
 		return fileMenu;
+	}
+
+	/**
+	 * Check both panels for unsaved changes before a file is opened in both of them.
+	 *
+	 * @return {@code false} if the user cancelled in either panel
+	 */
+	private boolean confirmDiscardChangesInBothPanels() {
+		return leftSqlPanel.checkUnsavedChanges("opening a new file")
+				&& rightSqlPanel.checkUnsavedChanges("opening a new file");
 	}
 
 	/**

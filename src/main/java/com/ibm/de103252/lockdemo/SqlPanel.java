@@ -1078,12 +1078,22 @@ public class SqlPanel extends JPanel {
 			return;
 		}
 
+		File file = chooseScriptFile();
+		if (file != null) {
+			loadScriptFile(file);
+		}
+	}
+
+	/**
+	 * Let the user choose a SQL script file in a file dialog.
+	 *
+	 * @return the chosen file, or {@code null} if the user cancelled
+	 */
+	File chooseScriptFile() {
 		JFileChooser fileChooser = createFileChooser();
 		fileChooser.setDialogTitle("Open SQL Script");
 
-		if (fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-			loadScriptFile(fileChooser.getSelectedFile());
-		}
+		return fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION ? fileChooser.getSelectedFile() : null;
 	}
 
 	/**
@@ -1096,34 +1106,52 @@ public class SqlPanel extends JPanel {
 			return;
 		}
 
+		File file = chooseExampleFile();
+		if (file != null) {
+			loadExampleFile(file);
+		}
+	}
+
+	/**
+	 * Let the user choose one of the example scripts in a file dialog that shows copies
+	 * of the packaged scripts in a temporary directory.
+	 *
+	 * @return the chosen file, or {@code null} if the user cancelled or the scripts
+	 *         could not be prepared
+	 */
+	File chooseExampleFile() {
 		Path examples;
 		try {
 			examples = ScriptManager.extractResources();
 		} catch (IOException e) {
 			showErrorDialog(String.format("Error preparing the example scripts: %s", e.getMessage()));
 			LOGGER.log(Level.SEVERE, "Failed to extract the packaged scripts", e);
-			return;
+			return null;
 		}
 
 		JFileChooser fileChooser = createFileChooser();
 		fileChooser.setCurrentDirectory(examples.toFile());
 		fileChooser.setDialogTitle("Open Example Script");
 
-		if (fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-			File file = fileChooser.getSelectedFile();
-			try {
-				setEditorText(scriptManager.loadCopy(file));
-			} catch (IOException e) {
-				showErrorDialog(String.format("Error loading script: %s", e.getMessage()));
-				LOGGER.log(Level.SEVERE, String.format("Failed to load example script: %s", file), e);
-			}
+		return fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION ? fileChooser.getSelectedFile() : null;
+	}
+
+	/**
+	 * Load a file chosen with {@link #chooseExampleFile()} into the editor.
+	 */
+	void loadExampleFile(File file) {
+		try {
+			setEditorText(scriptManager.loadCopy(file));
+		} catch (IOException e) {
+			showErrorDialog(String.format("Error loading script: %s", e.getMessage()));
+			LOGGER.log(Level.SEVERE, String.format("Failed to load example script: %s", file), e);
 		}
 	}
 
 	/**
 	 * Load a script file into the editor.
 	 */
-	private void loadScriptFile(File file) {
+	void loadScriptFile(File file) {
 		try {
 			setEditorText(scriptManager.loadScript(file));
 		} catch (IOException e) {
@@ -1207,7 +1235,7 @@ public class SqlPanel extends JPanel {
 	 * @param action The action being performed (e.g., "opening a new file")
 	 * @return true if it's safe to proceed, false if user cancelled
 	 */
-	private boolean checkUnsavedChanges(String action) {
+	boolean checkUnsavedChanges(String action) {
 		if (!scriptManager.isModified(sqlEditor.getText())) {
 			return true;
 		}

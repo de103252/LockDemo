@@ -177,7 +177,7 @@ NOTE: There is no color legend in the window. The colors are explained in <<colo
 |===
 |Menu |Items
 
-|*File* (kbd:[Alt+F]) |New, Open..., Open Example... (each acts on both panels, left first), Exit
+|*File* (kbd:[Alt+F]) |New, Open..., Open Example... (each acts on both panels), Exit
 |*File (Left)* (kbd:[Alt+L]) |New (kbd:[Ctrl+N]), Open... (kbd:[Ctrl+O]), Open Example..., Save (kbd:[Ctrl+S]), Save As... (kbd:[Ctrl+Shift+S])
 |*File (Right)* (kbd:[Alt+R]) |New (kbd:[Ctrl+Alt+N]), Open... (kbd:[Ctrl+Alt+O]), Open Example..., Save (kbd:[Ctrl+Alt+S]), Save As... (kbd:[Ctrl+Alt+Shift+S])
 |*Theme* (kbd:[Alt+T]) |One entry per installed look and feel, see <<themes>>
@@ -551,7 +551,9 @@ When the blocker commits or rolls back, the waiting statement continues.
 
 Each panel has its own script, its own file name and its own change tracking.
 Use the *File (Left)* menu for the left panel and the *File (Right)* menu for the right panel.
-The *File* menu has *New*, *Open...* and *Open Example...* items that act on both panels, the left panel first, so you do not need to do the same thing twice.
+The *File* menu has *New*, *Open...* and *Open Example...* items that act on both panels.
+*New* clears both editors. *Open...* and *Open Example...* ask for the file only once and load the same file into both editors.
+If either panel has unsaved changes, LockDemo asks whether to save them first.
 
 ==== Creating scripts
 
