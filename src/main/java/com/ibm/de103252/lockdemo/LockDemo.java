@@ -334,16 +334,14 @@ public class LockDemo {
 	private void createMenuBar() {
 		JMenuBar menuBar = new JMenuBar();
 
-		AbstractAction exitAction = new AbstractAction("Exit") {
-			@Override
-			public void actionPerformed(ActionEvent e) { exitApplication(); }
-		};
+		// File menu acting on both panels
+		menuBar.add(createCommonFileMenu());
 
 		// File menu for left panel
-        menuBar.add(createFileMenu(true, leftSqlPanel, exitAction));
+		menuBar.add(createFileMenu(true, leftSqlPanel));
 
 		// File menu for right panel
-        menuBar.add(createFileMenu(false, rightSqlPanel, exitAction));
+		menuBar.add(createFileMenu(false, rightSqlPanel));
 
 		// View menu for theme selection
 		JMenu themeMenu = new JMenu("Theme");
@@ -629,15 +627,52 @@ public class LockDemo {
 	}
 
 	/**
+	 * Create the File menu whose New, Open and Open Example items act on both panels,
+	 * the left panel first, and which contains Exit.
+	 *
+	 * @return the configured JMenu
+	 */
+	private JMenu createCommonFileMenu() {
+		JMenu fileMenu = new JMenu("File");
+		fileMenu.setMnemonic(VK_F);
+
+		JMenuItem newItem = new JMenuItem("New");
+		newItem.addActionListener(e -> {
+			leftSqlPanel.newScript();
+			rightSqlPanel.newScript();
+		});
+		fileMenu.add(newItem);
+
+		JMenuItem openItem = new JMenuItem("Open...");
+		openItem.addActionListener(e -> {
+			leftSqlPanel.openScript();
+			rightSqlPanel.openScript();
+		});
+		fileMenu.add(openItem);
+
+		JMenuItem openExampleItem = new JMenuItem("Open Example...");
+		openExampleItem.addActionListener(e -> {
+			leftSqlPanel.openResourceScript();
+			rightSqlPanel.openResourceScript();
+		});
+		fileMenu.add(openExampleItem);
+
+		JMenuItem exitItem = new JMenuItem("Exit");
+		exitItem.addActionListener(e -> exitApplication());
+		fileMenu.add(exitItem);
+
+		return fileMenu;
+	}
+
+	/**
 	 * Helper method to create a File menu for a given SqlPanel, reducing code duplication.
 	 *
 	 * @param left       {@code true} to create the left menu (mnemonic L, Ctrl accelerators),
 	 *                   {@code false} to create the right menu (mnemonic R, Ctrl+Alt accelerators)
 	 * @param sqlPanel   the panel on which the New, Open, Save and Save As actions operate
-	 * @param exitAction the action added as the last menu entry to exit the application
 	 * @return the configured JMenu
 	 */
-	private JMenu createFileMenu(boolean left, SqlPanel sqlPanel, AbstractAction exitAction) {
+	private JMenu createFileMenu(boolean left, SqlPanel sqlPanel) {
 		JMenu fileMenu = new JMenu(left ? "File (Left)" : "File (Right)");
 		fileMenu.setMnemonic(left ? VK_L : VK_R);
 		fileMenu.setDisplayedMnemonicIndex(6);
@@ -666,8 +701,6 @@ public class LockDemo {
 		saveAsItem.setAccelerator(KeyStroke.getKeyStroke(VK_S, vk_mask | SHIFT_DOWN_MASK));
 		saveAsItem.addActionListener(e -> sqlPanel.saveScriptAs());
 		fileMenu.add(saveAsItem);
-
-		fileMenu.add(exitAction);
 
 		return fileMenu;
 	}

@@ -177,8 +177,9 @@ NOTE: There is no color legend in the window. The colors are explained in <<colo
 |===
 |Menu |Items
 
-|*File (Left)* (kbd:[Alt+L]) |New (kbd:[Ctrl+N]), Open... (kbd:[Ctrl+O]), Open Example..., Save (kbd:[Ctrl+S]), Save As... (kbd:[Ctrl+Shift+S]), Exit
-|*File (Right)* (kbd:[Alt+R]) |New (kbd:[Ctrl+Alt+N]), Open... (kbd:[Ctrl+Alt+O]), Open Example..., Save (kbd:[Ctrl+Alt+S]), Save As... (kbd:[Ctrl+Alt+Shift+S]), Exit
+|*File* (kbd:[Alt+F]) |New, Open..., Open Example... (each acts on both panels, left first), Exit
+|*File (Left)* (kbd:[Alt+L]) |New (kbd:[Ctrl+N]), Open... (kbd:[Ctrl+O]), Open Example..., Save (kbd:[Ctrl+S]), Save As... (kbd:[Ctrl+Shift+S])
+|*File (Right)* (kbd:[Alt+R]) |New (kbd:[Ctrl+Alt+N]), Open... (kbd:[Ctrl+Alt+O]), Open Example..., Save (kbd:[Ctrl+Alt+S]), Save As... (kbd:[Ctrl+Alt+Shift+S])
 |*Theme* (kbd:[Alt+T]) |One entry per installed look and feel, see <<themes>>
 |*Editor* (kbd:[Alt+E]) |Font (submenu), Increase Font Size (kbd:[Ctrl+=]), Decrease Font Size (kbd:[Ctrl+-]), Reset Font Size (kbd:[Ctrl+0]), Color Scheme (submenu), see <<editor-appearance>>
 |*Help* (kbd:[Alt+H]) |User Guide (kbd:[F1]), About...
@@ -550,6 +551,7 @@ When the blocker commits or rolls back, the waiting statement continues.
 
 Each panel has its own script, its own file name and its own change tracking.
 Use the *File (Left)* menu for the left panel and the *File (Right)* menu for the right panel.
+The *File* menu has *New*, *Open...* and *Open Example...* items that act on both panels, the left panel first, so you do not need to do the same thing twice.
 
 ==== Creating scripts
 
@@ -757,6 +759,7 @@ There is no find or replace dialog in the editor.
 |===
 |Menu |Shortcut
 
+|File |kbd:[Alt+F]
 |File (Left) |kbd:[Alt+L]
 |File (Right) |kbd:[Alt+R]
 |Theme |kbd:[Alt+T]
