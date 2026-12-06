@@ -392,7 +392,7 @@ public class LockDemo {
 		editorMenu.add(fontMenu);
 
 		JMenuItem larger = new JMenuItem("Increase Font Size");
-		larger.setAccelerator(KeyStroke.getKeyStroke(VK_EQUALS, CTRL_DOWN_MASK));
+		larger.setAccelerator(KeyStroke.getKeyStroke(VK_PLUS, CTRL_DOWN_MASK));
 		larger.addActionListener(e -> changeFontSize(1));
 		editorMenu.add(larger);
 
