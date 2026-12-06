@@ -139,6 +139,15 @@ class ScriptManagerTest {
 	}
 
 	@Test
+	void firstStatementStartIsTheSqlOfTheFirstStatementForThePanel() {
+		String script = "-- intro\n\n/* L */ select 1;\n/* R */ select 2;\nselect 3;";
+		assertEquals(script.indexOf("select 1"), ScriptManager.firstStatementStart(script, null));
+		assertEquals(script.indexOf("select 1"), ScriptManager.firstStatementStart(script, ScriptManager.Side.LEFT));
+		assertEquals(script.indexOf("select 2"), ScriptManager.firstStatementStart(script, ScriptManager.Side.RIGHT));
+		assertEquals(0, ScriptManager.firstStatementStart("-- only a comment", ScriptManager.Side.LEFT));
+	}
+
+	@Test
 	void sideOfIsTheLastNonBlankCharacterOfTheCommentOnTheSameLine() {
 		assertSide(ScriptManager.Side.LEFT, "/* 3 L */ select 1");
 		assertSide(ScriptManager.Side.LEFT, "/* L */select 1");

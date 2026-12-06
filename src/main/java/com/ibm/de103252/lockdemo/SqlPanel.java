@@ -1160,9 +1160,14 @@ public class SqlPanel extends JPanel {
 		}
 	}
 
+	/**
+	 * Replace the script and put the caret on the first statement that this panel
+	 * executes, which is not necessarily the first statement of the script.
+	 */
 	private void setEditorText(String content) {
 		sqlEditor.setText(content);
-		sqlEditor.setCaretPosition(0);
+		sqlEditor.setCaretPosition(ScriptManager.firstStatementStart(content,
+				isLeftPanel ? ScriptManager.Side.LEFT : ScriptManager.Side.RIGHT));
 	}
 
 	/**
