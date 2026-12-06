@@ -316,6 +316,23 @@ public class ScriptManager {
     }
 
     /**
+     * The offset of the SQL text of the first statement that a panel executes, after
+     * the comments in front of it. Statements that consist of comments only are
+     * skipped, and so are statements that are marked for the other panel.
+     *
+     * @param side the panel that asks, or null to consider every statement
+     * @return the offset, or 0 if there is no such statement
+     */
+    public static int firstStatementStart(String script, Side side) {
+        for (StatementSpan span : parseStatementSpans(script)) {
+            if (!isCommentOnly(span.text(script)) && !isForOtherSide(script, span, side)) {
+                return codeStart(script, span);
+            }
+        }
+        return 0;
+    }
+
+    /**
      * The offset where the statement after the given one starts, or the end of the
      * script if there is none. Statements that consist of comments only are skipped,
      * and so are statements that are marked for the other panel.
