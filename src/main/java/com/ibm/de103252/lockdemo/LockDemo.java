@@ -505,6 +505,8 @@ public class LockDemo {
 		Icon lockIcon = createAboutIcon();
 		if (lockIcon != null) {
 			JLabel iconLabel = new JLabel(lockIcon);
+			iconLabel.setOpaque(true);
+			iconLabel.setBackground(Color.white);
 			iconLabel.setVerticalAlignment(SwingConstants.TOP);
 			mainPanel.add(iconLabel, BorderLayout.WEST);
 		}
